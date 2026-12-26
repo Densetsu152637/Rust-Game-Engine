@@ -14,6 +14,18 @@ impl Context {
     pub fn new(_: &wgpu::Device, _: &wgpu::Queue, _: &SessionOptions) -> Result<Self> {
         Err(unavailable())
     }
+    /// Open an FG-only context.
+    ///
+    /// # Errors
+    ///
+    /// Always [`Error::Unavailable`] in this build.
+    pub fn for_frame_generation(
+        _: &wgpu::Device,
+        _: &wgpu::Queue,
+        _: &SessionOptions,
+    ) -> Result<Self> {
+        Err(unavailable())
+    }
     /// Device of the runtime.
     pub fn device(&self) -> &wgpu::Device {
         match *self {}
@@ -35,6 +47,24 @@ impl Context {
 #[must_use]
 pub enum Session {}
 impl Session {
+    pub(crate) fn reconstruction(
+        _: &wgpu::Device,
+        _: &wgpu::Queue,
+        _: SessionOptions,
+    ) -> Result<Self> {
+        Err(Error::Unavailable(
+            "Ray Reconstruction adapter not built".into(),
+        ))
+    }
+    pub(crate) fn last_rr_reset(&self) -> Option<bool> {
+        match *self {}
+    }
+    pub(crate) fn reconstruction_inputs(&self) -> [&wgpu::TextureView; 6] {
+        match *self {}
+    }
+    pub(crate) fn evaluate_reconstruction(&mut self, _: crate::ReconstructionFrame) -> Result<()> {
+        match *self {}
+    }
     /// Unavailable constructor.
     /// Same device/queue/lifetime contract as the SDK-enabled constructor.
     ///
@@ -145,6 +175,35 @@ impl FrameGenerator {
     }
     /// Generator facts.
     pub fn status(&self) -> &crate::FrameGenerationStatus {
+        match *self {}
+    }
+    /// No generator exists without the SDK.
+    ///
+    /// # Errors
+    ///
+    /// Unreachable on this build.
+    pub fn submit_pair(
+        &mut self,
+        _: &crate::GenerationInputs<'_>,
+        _: &crate::GenerationFrame,
+        _: &[&wgpu::Texture],
+    ) -> Result<()> {
+        match *self {}
+    }
+    /// No generator exists without the SDK.
+    ///
+    /// # Errors
+    ///
+    /// Unreachable on this build.
+    pub fn poll_pair(&mut self) -> Result<Option<Vec<crate::Generated>>> {
+        match *self {}
+    }
+    /// No generator exists without the SDK.
+    ///
+    /// # Errors
+    ///
+    /// Unreachable on this build.
+    pub fn wait_pair(&mut self) -> Result<Vec<crate::Generated>> {
         match *self {}
     }
     /// Cannot be called: no generator exists.

@@ -167,14 +167,18 @@ fn sun(toward: [f32; 3], lux: f32, shadow_maps: bool) -> LightInstance3D {
     LightInstance3D::directional_toward("sun", toward, light).unwrap()
 }
 
-fn rgb(pixels: &[u8], (x, y): (u32, u32)) -> [f32; 3] {
+fn rgb(pixels: &[u8], point: (u32, u32)) -> [f32; 3] {
+    rgb_at_size(pixels, point, SIZE)
+}
+
+fn rgb_at_size(pixels: &[u8], (x, y): (u32, u32), side: u32) -> [f32; 3] {
     // 3 x 3 mean around the pixel.
     let mut sum = [0.0f32; 3];
     for dy in -1i32..=1 {
         for dx in -1i32..=1 {
-            let px = (x as i32 + dx).clamp(0, SIZE as i32 - 1) as u32;
-            let py = (y as i32 + dy).clamp(0, SIZE as i32 - 1) as u32;
-            let at = ((py * SIZE + px) * 4) as usize;
+            let px = (x as i32 + dx).clamp(0, side as i32 - 1) as u32;
+            let py = (y as i32 + dy).clamp(0, side as i32 - 1) as u32;
+            let at = ((py * side + px) * 4) as usize;
             for c in 0..3 {
                 sum[c] += f32::from(pixels[at + c]) / 9.0;
             }
@@ -442,6 +446,50 @@ fn mirror_scene(rt: bool) -> (SceneRenderFrame, (u32, u32), (u32, u32)) {
 
 #[test]
 #[ignore = "requires a Vulkan adapter with ray query"]
+fn reconstruction_observes_only_successful_traces_and_stops_on_removal() {
+    let (scene, _, _) = mirror_scene(true);
+    let mut renderer = rt_renderer();
+    let (send, receive) = std::sync::mpsc::channel();
+    let observer: engine_render_rt::ReconstructionObserver = Box::new(move |_, inputs| {
+        assert!(inputs.is_compatible());
+        assert_eq!(inputs.size, [SIZE; 2]);
+        assert_eq!(inputs.effect, engine_render_rt::RtEffect::Reflections);
+        send.send(inputs.frame).unwrap();
+    });
+    let mut fallback = plain_renderer();
+    fallback
+        .gpu_renderer()
+        .unwrap()
+        .set_reconstruction_observer(Some(Box::new(|_, _| panic!("raster signal"))));
+    render(&mut fallback, &scene, 1);
+    renderer
+        .gpu_renderer()
+        .unwrap()
+        .set_reconstruction_observer(Some(observer));
+    render(&mut renderer, &scene, 2);
+    let frames: Vec<_> = receive.try_iter().collect();
+    assert_eq!(frames.len(), 2);
+    assert!(frames[0] < frames[1]);
+    let (mut hidden, _, _) = mirror_scene(true);
+    hidden
+        .camera3d
+        .as_mut()
+        .unwrap()
+        .camera
+        .render_features
+        .insert(engine_render_pipeline::names::OPAQUE.into(), false);
+    render(&mut renderer, &hidden, 1);
+    assert!(receive.try_recv().is_err());
+    renderer
+        .gpu_renderer()
+        .unwrap()
+        .set_reconstruction_observer(None);
+    render(&mut renderer, &scene, 1);
+    assert!(receive.try_recv().is_err());
+}
+
+#[test]
+#[ignore = "requires a Vulkan adapter with ray query"]
 fn a_mirror_floor_reflects_the_box_only_when_reflections_are_traced() {
     let mut renderer = rt_renderer();
     let (scene, reflecting, empty) = mirror_scene(true);
@@ -597,4 +645,158 @@ fn rt_reflections_keep_the_view_with_a_device_and_hand_it_to_ssr_without_one() {
         screen_space[0] > 120.0 && screen_space[0] > 3.0 * screen_space[1],
         "SSR shows the box in the mirror: {screen_space:?}"
     );
+}
+
+#[cfg(feature = "dlss")]
+const RR_SIDE: u32 = 768;
+
+#[cfg(feature = "dlss")]
+fn reconstruction_renderer(
+    scene: &SceneRenderFrame,
+) -> anyhow::Result<(engine_desktop::GpuRenderer, engine_desktop::OffscreenTarget)> {
+    use engine_desktop::{
+        DlssConfig, DlssRequest, GpuContext, GpuRenderer, OffscreenTarget, WgpuOptions,
+        prepare_ray_tracing, request_upscaler_gpu,
+    };
+    let instance = GpuContext::instance_with(WgpuBackends::Vulkan);
+    let mut options = WgpuOptions {
+        backends: WgpuBackends::Vulkan,
+        ..Default::default()
+    };
+    let rt = pollster::block_on(prepare_ray_tracing(&instance, None, &mut options, scene));
+    assert!(matches!(&rt, Some(Ok(()))), "{rt:?}");
+    let config = DlssConfig {
+        ray_reconstruction: true,
+        ..Default::default()
+    };
+    let (gpu, device) = pollster::block_on(request_upscaler_gpu(
+        instance,
+        None,
+        &options,
+        &config,
+        DlssRequest::for_frame(scene, &config),
+    ))?;
+    assert_eq!(device.unavailable_reason(), None);
+    assert!(device.frame_generation_unavailable_reason().is_some());
+    let target = OffscreenTarget::new(&gpu, RR_SIDE, RR_SIDE)?;
+    let mut renderer =
+        GpuRenderer::with_upscaler_device(gpu, target.info, RenderLimits::default(), device)?;
+    renderer.note_ray_tracing_request(rt);
+    Ok((renderer, target))
+}
+
+#[cfg(feature = "dlss")]
+fn check_late_failure(
+    renderer: &mut engine_desktop::GpuRenderer,
+    target: &engine_desktop::OffscreenTarget,
+    scene: &SceneRenderFrame,
+) -> anyhow::Result<()> {
+    use engine_render_pipeline::{
+        BoxResult, FeatureContext, FeatureDescriptor, PipelineFeature, PipelineFeatures, Stage,
+    };
+    struct FailOnce(bool);
+    impl PipelineFeature for FailOnce {
+        fn descriptor(&self) -> FeatureDescriptor {
+            FeatureDescriptor::new("test.fail_once", Stage::Overlay)
+        }
+
+        fn encode(&mut self, _: &mut FeatureContext<'_>) -> BoxResult<()> {
+            if std::mem::take(&mut self.0) {
+                return Err("injected late overlay failure".into());
+            }
+            Ok(())
+        }
+    }
+
+    let mut features = PipelineFeatures::default();
+    features.register(FailOnce(true))?;
+    renderer.set_features(features)?;
+    let before = renderer.upscaler_status().clone();
+    let failure = renderer
+        .render_scene(scene, &target.view, None)
+        .unwrap_err();
+    assert!(format!("{failure:#}").contains("injected late overlay failure"));
+    let committed = renderer.upscaler_status();
+    assert_eq!(committed.evaluated_frames, before.evaluated_frames + 1);
+    assert_eq!(committed.history_resets, before.history_resets);
+    renderer.render_scene(scene, &target.view, None)?;
+    let next = renderer.upscaler_status();
+    assert_eq!(next.backend, Some(UpscalerBackend::DlssRr));
+    assert_eq!(next.evaluated_frames, before.evaluated_frames + 2);
+    assert_eq!(next.history_resets, before.history_resets);
+    Ok(())
+}
+
+#[cfg(feature = "dlss")]
+#[test]
+#[ignore = "requires NVIDIA Vulkan ray queries, DLSSD SDK and runtime"]
+fn reconstructs_rt_lighting() -> anyhow::Result<()> {
+    let (mut scene, (x, y)) = gi_scene(true);
+    let floor = (x * RR_SIDE / SIZE, y * RR_SIDE / SIZE);
+    let rt = scene.ray_tracing.as_mut().unwrap();
+    rt.diffuse_gi.enabled = false;
+    rt.diffuse_gi.rays_per_pixel = 4;
+    rt.diffuse_gi.denoise = true;
+    rt.ambient_occlusion.enabled = true;
+    rt.ambient_occlusion.denoise = true;
+    let camera = &mut scene.camera3d.as_mut().unwrap().camera;
+    camera.upscaler.mode = UpscalerMode::DlssSr;
+    camera.upscaler.quality = UpscalerQuality::Quality;
+    let (mut renderer, target) = reconstruction_renderer(&scene)?;
+    // AO keeps the same reconstruction path active with GI off and on.
+    for count in 1..=10 {
+        if count == 3 {
+            scene.ray_tracing.as_mut().unwrap().diffuse_gi.enabled = true;
+            renderer.reset_temporal_history();
+        }
+        renderer.render_scene(&scene, &target.view, None)?;
+        let status = renderer.upscaler_status();
+        assert_eq!(status.backend, Some(UpscalerBackend::DlssRr), "{status:?}");
+        assert_eq!(status.evaluated_frames, count);
+        assert_eq!(status.history_resets, if count < 3 { 1 } else { 2 });
+        assert_eq!(status.output_size, Some([RR_SIDE; 2]));
+        assert!(status.render_size.unwrap()[0] < RR_SIDE);
+        let report = renderer.ray_tracing_status().unwrap();
+        let ao = effect(report, "ambient_occlusion");
+        assert_eq!(ao.mode, "ray_traced");
+        assert!(!ao.denoised);
+        let gi = effect(report, "diffuse_gi");
+        if count < 3 {
+            assert_eq!(gi.mode, "disabled");
+        } else {
+            assert_eq!(gi.mode, "ray_traced");
+            assert!(!gi.denoised);
+        }
+        if count == 2 || count == 10 {
+            let pixels = target.read_rgba(&renderer.gpu)?;
+            let color = rgb_at_size(&pixels, floor, RR_SIDE);
+            let ratio = color[0] / color[1].max(1.0);
+            eprintln!("RR floor {color:?}, R/G {ratio:.3}, {status:?}");
+            if count == 2 {
+                assert!(color[1] > 1.0 && ratio < 1.03, "white floor with GI off");
+            } else {
+                assert!(ratio > 1.06, "red bleeding onto the floor with GI on");
+            }
+        }
+    }
+    check_late_failure(&mut renderer, &target, &scene)?;
+    let evaluated = renderer.upscaler_status().evaluated_frames;
+
+    // A missing guide pass cannot reuse last frame's otherwise valid inputs.
+    let guides = engine_render_pipeline::names::RT_GUIDES;
+    scene
+        .camera3d
+        .as_mut()
+        .unwrap()
+        .camera
+        .render_features
+        .insert(guides.into(), false);
+    renderer.render_scene(&scene, &target.view, None)?;
+    let status = renderer.upscaler_status();
+    assert_eq!(status.state, UpscalerState::Fallback);
+    assert_eq!(status.evaluated_frames, evaluated);
+    assert!(status.fallback_reason.as_ref().unwrap().contains("guides"));
+    let report = renderer.ray_tracing_status().unwrap();
+    assert!(effect(report, "diffuse_gi").denoised);
+    Ok(())
 }

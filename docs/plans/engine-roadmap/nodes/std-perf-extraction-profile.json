@@ -1,22 +1,22 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "std-perf-extraction-profile",
       "text": "extraction numbers recorded in Outcome"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-perf-extraction-profile",
       "text": "the chosen profile's numbers recorded"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-perf-extraction-profile",
       "text": "`cargo build --release -p engine-tooling --locked` with the chosen profile"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-perf-extraction-profile",
       "text": "`cargo test --workspace --locked`"
     }
@@ -31,19 +31,20 @@
   "id": "std-perf-extraction-profile",
   "issues": [],
   "kind": "pr",
-  "notes": "Owned paths: `benches/` in the crate that holds runtime extraction after the split, `Cargo.toml` `[profile.release]`\n**Objective:** first performance numbers for runtime extraction and a release profile\n  chosen by measurement (audit F5 profile). About 600 lines.\n**Checklist:** \n  - [ ] extraction bench in the crate that holds runtime extraction after the split;\n  - [ ] measure candidate `[profile.release]` settings; decide `panic = \"abort\"` only if\n    `EngineApp` supervision does not rely on unwinding.\n**Aliases:** `std-perf`\n**Edge notes:** consumes the harness from `std-perf-render` and the final project crate layout from the last extraction, `std-project-split-logic`.\n**Outcome:** pending.\n**Handoff notes:** none.\n**Edge changes 2026-12-22:** Dropped edge `std-project-split-project-lints`: bench and release profile need the final crate layout, which the last extraction fixes, not the lints Added edge `std-project-split-logic`: final crate layout; also writes crates/engine-project/Cargo.toml after the last extraction\n**Outcome:** squashed into `train/v0.5.0` as #139 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.\n**Open:** #139 brings the bench only. Root measures extraction and the release profile candidates in a quiet session; the winning profile is set by a follow-up PR, which closes this node.",
+  "notes": "Owned paths: `benches/` in the crate that holds runtime extraction after the split, `Cargo.toml` `[profile.release]`\n**Objective:** first performance numbers for runtime extraction and a release profile\n  chosen by measurement (audit F5 profile). About 600 lines.\n**Checklist:** \n  - [x] extraction bench in the crate that holds runtime extraction after the split;\n  - [x] measure candidate `[profile.release]` settings; decide `panic = \"abort\"` only if\n    `EngineApp` supervision does not rely on unwinding.\n**Aliases:** `std-perf`\n**Edge notes:** consumes the harness from `std-perf-render` and the final project crate layout from the last extraction, `std-project-split-logic`.\n**Outcome** Retain Cargo defaults and panic unwinding. The measurements below cover the chosen profile.\n**Handoff notes:** none.\n**Edge changes 2026-12-22:** Dropped edge `std-project-split-project-lints`: bench and release profile need the final crate layout, which the last extraction fixes, not the lints Added edge `std-project-split-logic`: final crate layout; also writes crates/engine-project/Cargo.toml after the last extraction\n**Earlier benchmark** The benchmark was squashed into `train/v0.5.0` as #139 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.\n#139 provided the benchmark. #202 repairs the fixture and records the hosted profile comparison.\nHosted run 51894836148, job 160444465469 recorded 180 run medians. At 16384 entities, medians of five medians with Cargo defaults were 5.888 ms moving and 38.44 ms sprites. A single codegen unit reduced CLI size from 116004040 to 92824432 bytes but slowed sprite extraction by 14.57 to 24.24 percent. The thin LTO ranges overlapped the defaults. Keep 16 units, lto=false and unwind. See docs/testing.md in #202 for every size and profile.\nThe defaults step in run 51901449083 completed the locked engine-tooling release build on 7c04841e.\nMerged as 091542d5 (#202). The [Linux workspace suite](https://github.com/Densetsu152637/Rust-Game-Engine/actions/runs/51909273534/job/160490667728) passed at e97677aa. The final three-profile comparison passed in run 51901449083.",
   "paths": [
     "Cargo.toml",
     "[profile.release]",
     "benches/"
   ],
   "prs": [
-    "Densetsu152637/Rust-Game-Engine#139"
+    "Densetsu152637/Rust-Game-Engine#139",
+    "Densetsu152637/Rust-Game-Engine#202"
   ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "few-medium",
-  "status": "in progress",
+  "status": "done",
   "title": "extraction benchmark and release profile"
 }

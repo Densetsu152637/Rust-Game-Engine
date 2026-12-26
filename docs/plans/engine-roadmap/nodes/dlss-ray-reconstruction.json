@@ -1,19 +1,38 @@
 {
-  "acceptance": [],
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "dlss-ray-reconstruction",
+      "text": "Unsupported systems keep the default denoiser and report the reason."
+    },
+    {
+      "done": true,
+      "origin": "dlss-ray-reconstruction",
+      "text": "Verify reconstructed output and history resets on the RTX 5080 with the owner present."
+    }
+  ],
   "aliases": [],
   "blockedReason": "",
-  "depends": [],
+  "depends": [
+    "dlss-rr-evaluate",
+    "rt-guide-buffers"
+  ],
   "group": "dlss-completion",
   "id": "dlss-ray-reconstruction",
   "issues": [],
-  "kind": "unrefined",
-  "notes": "Part of group `dlss-completion` (old node `dlss-completion`). Ray Reconstruction fed by\n`engine-render-rt` noisy lighting, with albedo, normal and roughness producers. Likely\nover 1,500 lines across `engine-render-rt` (guide-buffer producers), `engine-dlss` (RR\nfeature and evaluate) and desktop wiring, and the producer layout is not designed; an\narchitect pass splits it (probably `rt-guide-buffers` then `dlss-rr-evaluate`). Carried\nacceptance checks: RR GPU test on the RTX 5080; explicit unsupported error on other\nhardware. Future edges: `std-render-rt` (`engine-render-rt`), `std-dlss` and\n`dlss-fg-context-params` (same `engine-dlss` paths); `dlss5-neural` then also depends on\nits last node.",
-  "paths": [],
-  "prs": [],
+  "kind": "pr",
+  "notes": "Consume guide buffers and native evaluation, retain the default denoiser fallback, and reset history on discontinuity.\nOpt-in desktop integration requests Ray Reconstruction instead of Super Resolution. Frame Generation is disabled on that device. Missing guides or evaluation failure restore conventional rendering.\nAt 80f22384 the Windows RTX 5080 passed 18 checks including vendor and runtime rejection. Reconstructing 512x512 to 768x768 raised the floor red-to-green ratio from 0.999 to 1.133 with GI. Resets occurred at frames 2 and 10. Late overlay failure preserved history and missing guides triggered fallback.\nMerged as e97677aa (#215) after all four hosted checks passed. The only change after hardware testing was line wrapping.",
+  "paths": [
+    "crates/engine-desktop/src/renderer",
+    "docs/dlss.md"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#215"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
-  "size": null,
-  "status": "pending",
-  "title": "DLSS Ray Reconstruction (needs an architect split)"
+  "size": "large",
+  "status": "done",
+  "title": "Integrate ray reconstruction into desktop rendering"
 }

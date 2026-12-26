@@ -1,7 +1,7 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "dlss-linux-iq-validation",
       "text": "packaging tests pass in CI (`cargo test -p engine-tooling --locked packaging`)"
     },
@@ -11,13 +11,13 @@
       "text": "hardware evidence on the RTX 5080 (Linux FG run and image-quality set, `cargo test -p engine-desktop --locked -- --include-ignored`) recorded with the user present"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "dlss-linux-iq-validation",
       "text": "unsupported errors elsewhere (`cargo test -p engine-dlss --locked`)"
     }
   ],
   "aliases": [],
-  "blockedReason": "",
+  "blockedReason": "The Linux container lacks an NVIDIA Vulkan driver. A Linux RTX 5080 with native Vulkan is required for the FG run.",
   "depends": [
     "dlss-fg-context-params",
     "std-tooling"
@@ -26,7 +26,7 @@
   "id": "dlss-linux-iq-validation",
   "issues": [],
   "kind": "pr",
-  "notes": "Owned paths: `crates/engine-dlss/` (Linux runtime lookup), `crates/engine-tooling/src/packaging/appimage.rs` and `archive.rs` (Linux FG runtime bundling), `crates/engine-desktop/tests/` (image-quality captures), `docs/dlss.md`\n**Objective:** Linux FG runtime packaging (`libnvidia-ngx-dlssg.so.<ver>`, currently\n  unvalidated) and image-quality validation (disocclusion, transparency, UI, camera\n  motion) as recorded captures or metric tests. About 450 lines.\n**Checklist:** \n  - [ ] Linux runtime lookup and bundling;\n  - [ ] image-quality capture set.\n**Aliases:** `dlss-completion`\n**Edge notes:** the same `engine-dlss` paths and the finished FG parameters from\n  `dlss-fg-context-params`; `std-tooling` owns `crates/engine-tooling/`, where the Linux\n  FG runtime bundling goes (`src/packaging/appimage.rs` and `archive.rs` only, so it\n  shares no file with `macos-signing`, which owns `src/packaging/macos.rs`). Do not\n  edit `src/packaging/mod.rs` here: `macos-signing` is owner-deferred, and an edge to it\n  would block this node; if `mod.rs` must change, `macos-signing` rebases over this node\n  when the owner reinstates it).\n**Outcome:** pending.\n**Handoff notes:** none.",
+  "notes": "Owned paths: `crates/engine-dlss/` (Linux runtime lookup), `crates/engine-tooling/src/packaging/appimage.rs` and `archive.rs` (Linux FG runtime bundling), `crates/engine-desktop/tests/` (image-quality captures), `docs/dlss.md`\n**Objective:** Linux FG runtime packaging (`libnvidia-ngx-dlssg.so.<ver>`, currently\n  unvalidated) and image-quality validation (disocclusion, transparency, UI, camera\n  motion) as recorded captures or metric tests. About 450 lines.\n**Checklist:** \n  - [x] Linux runtime lookup and bundling;\n  - [x] image-quality capture set on Windows.\n**Aliases:** `dlss-completion`\n**Edge notes:** the same `engine-dlss` paths and the finished FG parameters from\n  `dlss-fg-context-params`; `std-tooling` owns `crates/engine-tooling/`, where the Linux\n  FG runtime bundling goes (`src/packaging/appimage.rs` and `archive.rs` only, so it\n  shares no file with `macos-signing`, which owns `src/packaging/macos.rs`). Do not\n  edit `src/packaging/mod.rs` here: `macos-signing` is owner-deferred, and an edge to it\n  would block this node; if `mod.rs` must change, `macos-signing` rebases over this node\n  when the owner reinstates it).\n**Outcome** #212 merged as a3aa0b1d. Packaging is opt-in. Linux GPU verification remains blocked.\n**Handoff notes:** none.\nDocker Desktop on Windows exposed the RTX 5080 through nvidia-smi with --gpus all and graphics enabled. The Linux Vulkan loader reported no drivers and ERROR_INCOMPATIBLE_DRIVER. Native Linux NVIDIA Vulkan validation remains open.\nAt 8e557e93 on Windows, RTX 5080 tests passed, including rejection of both endpoint copies. RGB mean absolute error was 32.319 across 630 disoccluded pixels, 7.416 across 546 remaining foreground pixels and 0.175 across 5950 transparency pixels. Linux GPU execution is still unverified.\nThe [Linux workspace suite](https://github.com/Densetsu152637/Rust-Game-Engine/actions/runs/51909273534/job/160490667728) passed at e97677aa. This covers packaging and the default build without SDK support. Native Linux execution still needs NVIDIA Vulkan.",
   "paths": [
     "crates/engine-desktop/tests/",
     "crates/engine-dlss/",
@@ -34,11 +34,13 @@
     "crates/engine-tooling/src/packaging/archive.rs",
     "docs/dlss.md"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#212"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "few-medium",
-  "status": "pending",
+  "status": "blocked",
   "title": "Linux FG packaging and image-quality validation"
 }

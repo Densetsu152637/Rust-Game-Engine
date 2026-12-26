@@ -1,10 +1,10 @@
 //! Generator creation: runtime, extension and capability checks.
 use super::target::{create_flag_buffers, create_targets};
 use super::{
-    Bridge, Caps, FG_RUNTIME, FrameGenerator, Wide, check, engine_ngx_api_version,
-    engine_ngx_create_fg, engine_ngx_create_fg_feature, engine_ngx_fg_missing_extension,
-    engine_ngx_fg_multi_frame_max,
+    Bridge, Caps, FrameGenerator, Wide, check, engine_ngx_api_version, engine_ngx_create_fg,
+    engine_ngx_create_fg_feature, engine_ngx_fg_missing_extension, engine_ngx_fg_multi_frame_max,
 };
+use crate::runtime::{FG_RUNTIME, validate_runtimes};
 use crate::{
     ColorFormat, Context, Error, FrameGenerationOptions, FrameGenerationStatus, Result,
     SessionOptions,
@@ -16,20 +16,20 @@ use std::{
 };
 
 impl FrameGenerator {
-    /// Initialize the shared NGX runtime from SR session options (which name
+    /// Initialize an FG-only runtime from session options (which name
     /// the runtime/log directories) and create a frame generator on it.
     ///
     /// # Errors
     ///
-    /// The errors of [`Context::new`] and [`FrameGenerator::with_context`].
+    /// The errors of [`Context::for_frame_generation`] and [`FrameGenerator::with_context`].
     pub fn new(
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         session: &SessionOptions,
         options: FrameGenerationOptions,
     ) -> Result<Self> {
-        validate_runtime(&session.runtime_dir)?;
-        Self::with_context(Context::new(device, queue, session)?, session, options)
+        let context = Context::for_frame_generation(device, queue, session)?;
+        Self::with_context(context, session, options)
     }
     /// Check FG's Vulkan extension requirements against the context device,
     /// query the driver's FG capability, allocate private resources and create
@@ -50,7 +50,7 @@ impl FrameGenerator {
         let device = context.device().clone();
         let queue = context.queue().clone();
         options.validate(device.limits().max_texture_dimension_2d)?;
-        validate_runtime(&session.runtime_dir)?;
+        validate_runtimes(&session.runtime_dir, &[crate::Feature::FrameGeneration])?;
         check_extensions(&context, session)?;
         let (color, native_color) = match options.color_format {
             ColorFormat::Rgba8Unorm => {
@@ -87,6 +87,7 @@ impl FrameGenerator {
             targets,
             disable,
             readback,
+            pending: None,
             options,
             status,
             failure: None,
@@ -154,6 +155,9 @@ fn create_bridge(
             options.render_size[1],
             native_color.as_raw() as u32,
             u32::from(options.hudless),
+            u32::from(options.ui_alpha),
+            u32::from(options.output_real),
+            u32::from(options.dynamic_resolution),
             &mut raw,
             &mut caps,
         )
@@ -162,7 +166,7 @@ fn create_bridge(
         return Err(Error::Unavailable(format!(
             "NGX could not find the DLSS Frame Generation runtime ({FG_RUNTIME}) in the context's \
              runtime directory (FrameGeneration.FeatureInitResult=0x{:08x}); install NVIDIA's \
-             official DLSS SDK runtime beside the SR runtime",
+             official DLSS Frame Generation runtime",
             caps.init_result as u32
         )));
     }
@@ -184,29 +188,6 @@ fn create_bridge(
             .ok_or_else(|| Error::Unavailable("NGX returned a null FG bridge".into()))?,
     );
     Ok((bridge, caps))
-}
-pub(super) fn validate_runtime(directory: &std::path::Path) -> Result<()> {
-    if !cfg!(windows) {
-        return Ok(());
-    }
-    let path = directory.join(FG_RUNTIME);
-    let mut magic = [0u8; 2];
-    use std::io::Read;
-    std::fs::File::open(&path)
-        .and_then(|mut file| file.read_exact(&mut magic))
-        .map_err(|e| {
-            Error::Unavailable(format!(
-                "official DLSS Frame Generation runtime missing or unreadable: {} ({e})",
-                path.display()
-            ))
-        })?;
-    if magic != *b"MZ" {
-        return Err(Error::InvalidInput(format!(
-            "{} is not a native Windows library",
-            path.display()
-        )));
-    }
-    Ok(())
 }
 /// Fail with the missing extension's name when the context device lacks a
 /// Vulkan instance/device extension NGX requires for frame generation.

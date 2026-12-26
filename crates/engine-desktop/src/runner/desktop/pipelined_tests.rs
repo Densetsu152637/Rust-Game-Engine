@@ -51,6 +51,7 @@ struct Events {
     particles: Vec<u64>,
     /// Horizontal position of the sprite in every presented scene.
     drawn: Vec<f32>,
+    modes: Vec<crate::PresentModeSetting>,
     resizes: Vec<[u32; 2]>,
     /// The end of presents, and the steps of ending a run.
     steps: Vec<&'static str>,
@@ -109,8 +110,10 @@ impl Presenter for Fake {
         &mut self,
         scene: &SceneRenderFrame,
         world: Option<&World>,
+        mode: crate::PresentModeSetting,
         _: Option<u64>,
     ) -> Result<Presented> {
+        self.trace.edit(|events| events.modes.push(mode));
         let world = world.expect("a drawn frame has its render world");
         let draws = &scene.sprites.draws;
         let sprite = draws.iter().find(|draw| draw.id == "sprite:sprite");
@@ -301,6 +304,49 @@ fn run(steps: &[u32], pipelined: bool) -> (Vec<String>, RunReport, Trace) {
         states.push(state(&runner));
     }
     (states, runner.finish(Ok(())).unwrap(), trace)
+}
+
+#[test]
+fn gameplay_gets_both_pointer_spaces_after_a_resize() {
+    use crate::input::window_input;
+    use winit::dpi::PhysicalPosition;
+    use winit::event::{DeviceId, WindowEvent};
+
+    let mut runner = runner(4, &Trace::default(), |_, _| {});
+    runner.tick(960, 540).unwrap();
+    let input = runner.runtime.app().world().resource::<ActionFrame>();
+    assert_eq!(input.pointer, [0.0; 2]);
+    assert!(input.pointer_3d.is_none());
+
+    let device_id = DeviceId::dummy();
+    let moved = WindowEvent::CursorMoved {
+        device_id,
+        position: PhysicalPosition::new(140.0, 140.0),
+    };
+    window_input(&mut runner.raw, &moved, &mut runner.pointer);
+    // At 3x the 320x180 camera leaves 20 pixels on the left and 80 above.
+    runner.tick(1000, 700).unwrap();
+    let input = runner.runtime.app().world().resource::<ActionFrame>();
+    assert_eq!(input.pointer, [40.0, 20.0]);
+    let pointer = input.pointer_3d.unwrap();
+    assert_eq!(pointer.position, [120.0, 60.0]);
+    assert_eq!(pointer.size, [960, 540]);
+
+    // A half-scale fit changes both spaces without another cursor event.
+    runner.tick(160, 200).unwrap();
+    let input = runner.runtime.app().world().resource::<ActionFrame>();
+    assert_eq!(input.pointer, [280.0, 170.0]);
+    let pointer = input.pointer_3d.unwrap();
+    assert_eq!(pointer.position, [140.0, 85.0]);
+    assert_eq!(pointer.size, [160, 90]);
+
+    let left = WindowEvent::CursorLeft { device_id };
+    window_input(&mut runner.raw, &left, &mut runner.pointer);
+    runner.tick(160, 200).unwrap();
+    let input = runner.runtime.app().world().resource::<ActionFrame>();
+    assert_eq!(input.pointer, [280.0, 170.0]);
+    assert!(input.pointer_3d.is_none());
+    runner.finish(Ok(())).unwrap();
 }
 
 #[test]
@@ -809,4 +855,22 @@ fn an_unshown_frame_stops_back_to_back_redraws_until_one_is_shown() {
     // Each redraw learns about the frame before it.
     assert_eq!(skipped, [false, false, true, false]);
     assert_eq!(runner.finish(Ok(())).unwrap().presented_frames, 3);
+}
+
+#[test]
+fn presentation_follows_the_game_setting_across_redraws() {
+    use crate::PresentModeSetting::{Fifo, Immediate};
+
+    let trace = Trace::default();
+    let mut runner = runner(3, &trace, |_, _| {});
+    attach(&mut runner, &trace, GENEROUS, |_| shown(), || {});
+    redraw(&mut runner, 1).unwrap();
+    let world = runner.runtime.app_mut().world_mut();
+    world.insert_resource(Immediate);
+    redraw(&mut runner, 1).unwrap();
+    let world = runner.runtime.app_mut().world_mut();
+    world.remove_resource::<crate::PresentModeSetting>();
+    redraw(&mut runner, 1).unwrap();
+    runner.finish(Ok(())).unwrap();
+    trace.edit(|events| assert_eq!(events.modes, [Fifo, Immediate, Fifo]));
 }

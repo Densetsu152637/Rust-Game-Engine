@@ -12,9 +12,10 @@
     }
   ],
   "aliases": [],
-  "blockedReason": "no NVIDIA neural-rendering SDK or runtime access; user confirmed 2026-10-24",
+  "blockedReason": "No official neural-rendering SDK, runtime or models available to the owner. The public NVIDIA DLSS repository checked at 9981c635 supplies SDK 310.9.16.",
   "depends": [
-    "dlss-linux-iq-validation"
+    "dlss-linux-iq-validation",
+    "dlss-ray-reconstruction"
   ],
   "group": "dlss-completion",
   "id": "dlss5-neural",

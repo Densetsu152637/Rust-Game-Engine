@@ -14,7 +14,7 @@ struct FgBridge {
     NVSDK_NGX_Parameter* params = nullptr;
     NVSDK_NGX_Handle* feature = nullptr;
     unsigned width = 0, height = 0, render_width = 0, render_height = 0, format = 0;
-    unsigned hudless = 0;
+    unsigned hudless = 0, alpha = 0, real = 0, dynamic = 0;
 };
 
 static void copy_matrix(float (&out)[4][4], const float* in) {
@@ -31,11 +31,11 @@ static NVSDK_NGX_Resource_VK image_resource(const Image& image, bool write) {
 }
 
 // The VK create helper (unlike the D3D12 one) does not forward the render
-// size; set it as NGX_D3D12_CREATE_DLSSG does. Dynamic resolution is disabled.
+// size; set it as NGX_D3D12_CREATE_DLSSG does.
 static void set_render_size(const FgBridge* b) {
     NVSDK_NGX_Parameter_SetUI(b->params, NVSDK_NGX_DLSSG_Parameter_InternalWidth, b->render_width);
     NVSDK_NGX_Parameter_SetUI(b->params, NVSDK_NGX_DLSSG_Parameter_InternalHeight, b->render_height);
-    NVSDK_NGX_Parameter_SetUI(b->params, NVSDK_NGX_DLSSG_Parameter_DynamicResolution, 0);
+    NVSDK_NGX_Parameter_SetUI(b->params, NVSDK_NGX_DLSSG_Parameter_DynamicResolution, b->dynamic);
 }
 
 extern "C" {
@@ -44,7 +44,7 @@ extern "C" {
 // caller can report the driver's actual reason for an unavailable feature.
 uint32_t engine_ngx_create_fg(EngineNgxContext* context, unsigned width, unsigned height,
     unsigned render_width, unsigned render_height, unsigned format, unsigned hudless,
-    FgBridge** out, FgCaps* caps) {
+    unsigned alpha, unsigned real, unsigned dynamic, FgBridge** out, FgCaps* caps) {
     *out = nullptr;
     *caps = FgCaps{};
     FgBridge* bridge = new (std::nothrow) FgBridge{};
@@ -69,18 +69,19 @@ uint32_t engine_ngx_create_fg(EngineNgxContext* context, unsigned width, unsigne
     bridge->width = width; bridge->height = height;
     bridge->render_width = render_width; bridge->render_height = render_height;
     bridge->format = format; bridge->hudless = hudless;
+    bridge->alpha = alpha; bridge->real = real; bridge->dynamic = dynamic;
     *out = bridge;
     return 0;
 }
 
 struct FgViews {
-    NVSDK_NGX_Resource_VK backbuffer, depth, motion, hudless, output, disable;
+    NVSDK_NGX_Resource_VK backbuffer, depth, motion, hudless, output, alpha, real, disable;
 };
 static FgViews views(const FgResources* resources) {
     const Image* images = resources->images;
     return FgViews{image_resource(images[0], false), image_resource(images[1], false),
         image_resource(images[2], false), image_resource(images[3], false),
-        image_resource(images[4], true),
+        image_resource(images[4], true), image_resource(images[5], false), image_resource(images[6], true),
         NVSDK_NGX_Create_Buffer_Resource_VK(reinterpret_cast<VkBuffer>(resources->disable_buffer),
             resources->disable_size, true)};
 }
@@ -90,9 +91,12 @@ static FgViews views(const FgResources* resources) {
 uint32_t engine_ngx_create_fg_feature(FgBridge* b, uint64_t command) {
     if (b->feature) return NVSDK_NGX_Result_FAIL_FeatureAlreadyExists;
     auto cmd = reinterpret_cast<VkCommandBuffer>(command);
-    unsigned never = NVSDK_NGX_DLSSG_ResourceFlags_UI | NVSDK_NGX_DLSSG_ResourceFlags_UIAlpha
+    unsigned never = NVSDK_NGX_DLSSG_ResourceFlags_UI
         | NVSDK_NGX_DLSSG_ResourceFlags_BidirectionalDistortionField;
     unsigned always = NVSDK_NGX_DLSSG_ResourceFlags_OutputDisableInterpolation;
+    (b->alpha ? always : never) |= NVSDK_NGX_DLSSG_ResourceFlags_UIAlpha;
+    (b->real ? always : never) |= NVSDK_NGX_DLSSG_ResourceFlags_OutputReal;
+    NVSDK_NGX_Parameter_SetUI(b->params, NVSDK_NGX_DLSSG_Parameter_UserInterfaceRecompositionEnabled, b->alpha);
     if (b->hudless) always |= NVSDK_NGX_DLSSG_ResourceFlags_HUDLess;
     else never |= NVSDK_NGX_DLSSG_ResourceFlags_HUDLess;
     NVSDK_NGX_Parameter_SetUI(b->params, NVSDK_NGX_DLSSG_Parameter_ResourceAlwaysProvided_Flags, always);
@@ -102,7 +106,7 @@ uint32_t engine_ngx_create_fg_feature(FgBridge* b, uint64_t command) {
     create.Width = b->width; create.Height = b->height;
     create.NativeBackbufferFormat = b->format;
     create.RenderWidth = b->render_width; create.RenderHeight = b->render_height;
-    create.DynamicResolutionScaling = false;
+    create.DynamicResolutionScaling = b->dynamic != 0;
     auto r = NGX_VK_CREATE_DLSSG(cmd, 1, 1, &b->feature, b->params, &create);
     if (NVSDK_NGX_FAILED(r)) { b->feature = nullptr; return r; }
     return 0;
@@ -120,6 +124,8 @@ uint32_t engine_ngx_evaluate_fg(FgBridge* b, uint64_t command, const FgResources
     eval.pDepth = &v.depth;
     eval.pMVecs = &v.motion;
     eval.pHudless = b->hudless ? &v.hudless : nullptr;
+    eval.pUIAlpha = b->alpha ? &v.alpha : nullptr;
+    eval.pOutputRealFrame = b->real ? &v.real : nullptr;
     eval.pOutputInterpFrame = &v.output;
     eval.pOutputDisableInterpolation = &v.disable;
 
@@ -157,8 +163,11 @@ uint32_t engine_ngx_evaluate_fg(FgBridge* b, uint64_t command, const FgResources
     // texture, so no stored motion is treated as invalid.
     opt.motionVectorsInvalidValue = FLT_MAX;
     opt.menuDetectionEnabled = false;
-    opt.mvecsSubrectSize = {b->render_width, b->render_height};
-    opt.depthSubrectSize = {b->render_width, b->render_height};
+    opt.notRenderingGameFrames = frame->non_game != 0;
+    if (b->alpha) opt.uiAlphaSubrectSize = {b->width, b->height};
+    if (b->real) opt.outputRealSubrectSize = {b->width, b->height};
+    opt.mvecsSubrectSize = {resources->render_width, resources->render_height};
+    opt.depthSubrectSize = {resources->render_width, resources->render_height};
     if (b->hudless) opt.hudLessSubrectSize = {b->width, b->height};
     opt.backbufferSubrectSize = {b->width, b->height};
     opt.outputInterpSubrectSize = {b->width, b->height};

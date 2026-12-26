@@ -8,7 +8,7 @@ pub use context::Context;
 pub use device::{create_device, create_device_for_features};
 pub use session::Session;
 
-use crate::{Error, Result, SessionOptions};
+use crate::{Error, Feature, Result, SessionOptions};
 use ash::vk;
 use std::{
     ffi::{c_char, c_void},
@@ -21,6 +21,7 @@ type Wide = u16;
 type Wide = u32;
 
 #[repr(C)]
+#[derive(Default)]
 struct Image {
     image: u64,
     view: u64,
@@ -37,9 +38,14 @@ struct NativeFrame {
     delta_ms: f32,
     reset: u32,
 }
+#[repr(C)]
+struct CameraMatrices {
+    world_to_view: [f32; 16],
+    view_to_clip: [f32; 16],
+}
 unsafe extern "C" {
     fn engine_ngx_api_version() -> u32;
-    fn engine_ngx_create_sr(context: *mut c_void, out: *mut *mut c_void) -> u32;
+    fn engine_ngx_create_upscaler(context: *mut c_void, out: *mut *mut c_void) -> u32;
     fn engine_ngx_close_context(context: *mut c_void);
     fn engine_ngx_device_extensions(
         instance: u64,
@@ -53,6 +59,7 @@ unsafe extern "C" {
         count: *mut u32,
     ) -> u32;
     fn engine_ngx_open(
+        feature: u32,
         instance: u64,
         physical: u64,
         device: u64,
@@ -85,7 +92,9 @@ unsafe extern "C" {
         quality: i32,
         images: *const Image,
         frame: *const NativeFrame,
+        camera: *const CameraMatrices,
     ) -> u32;
+    fn engine_ngx_last_rr_reset(session: *const c_void) -> u32;
     fn engine_ngx_close(session: *mut c_void);
 }
 static SESSION_ACTIVE: AtomicBool = AtomicBool::new(false);
@@ -103,7 +112,7 @@ fn check(operation: &'static str, code: u32) -> Result<()> {
         Err(Error::Native { operation, code })
     }
 }
-fn validate_options(options: &SessionOptions, maximum: u32) -> Result<()> {
+fn validate_options(options: &SessionOptions, maximum: u32, features: &[Feature]) -> Result<()> {
     if !crate::is_project_id(&options.project_id)
         || options
             .output_size
@@ -122,28 +131,10 @@ fn validate_options(options: &SessionOptions, maximum: u32) -> Result<()> {
             )));
         }
     }
-    let name = if cfg!(windows) {
-        "nvngx_dlss.dll"
-    } else {
-        "libnvidia-ngx-dlss.so.310.9.16"
-    };
-    if !options.runtime_dir.join(name).is_file() {
-        return Err(Error::Unavailable(format!(
-            "official DLSS runtime missing: {}",
-            options.runtime_dir.join(name).display()
-        )));
+    if features.is_empty() {
+        return Err(Error::InvalidInput("no DLSS features requested".into()));
     }
-    use std::io::Read;
-    let mut magic = [0; 4];
-    std::fs::File::open(options.runtime_dir.join(name))
-        .and_then(|mut file| file.read_exact(&mut magic))
-        .map_err(|e| Error::InvalidInput(format!("cannot read DLSS runtime header: {e}")))?;
-    if (cfg!(windows) && magic[..2] != *b"MZ") || (cfg!(not(windows)) && magic != *b"\x7fELF") {
-        return Err(Error::InvalidInput(
-            "DLSS runtime is not a native library for this platform".into(),
-        ));
-    }
-    Ok(())
+    crate::runtime::validate_runtimes(&options.runtime_dir, features)
 }
 fn wide(path: &std::path::Path) -> Result<Vec<Wide>> {
     #[cfg(windows)]
@@ -182,14 +173,35 @@ mod tests {
             quality: Quality::Quality,
         };
         assert!(matches!(
-            validate_options(&options, 4096),
+            validate_options(&options, 4096, &[Feature::SuperResolution]),
             Err(Error::InvalidInput(_))
         ));
         options.output_size = [512, 512];
+        let error = validate_options(&options, 4096, &[Feature::RayReconstruction])
+            .expect_err("missing RR runtime");
+        assert!(matches!(error, Error::Unavailable(msg) if msg.contains("dlssd")));
         assert!(matches!(
-            validate_options(&options, 4096),
+            validate_options(&options, 4096, &[Feature::SuperResolution]),
             Err(Error::Unavailable(_))
         ));
+        assert!(matches!(
+            validate_options(&options, 4096, &[]),
+            Err(Error::InvalidInput(_))
+        ));
+        let fg = [Feature::FrameGeneration];
+        let (file, header): (&str, &[u8]) = if cfg!(windows) {
+            ("nvngx_dlssg.dll", b"MZ")
+        } else {
+            ("libnvidia-ngx-dlssg.so.310.9.16", b"\x7fELF")
+        };
+        let library = folder.join(file);
+        assert!(matches!(
+            validate_options(&options, 4096, &fg),
+            Err(Error::Unavailable(_))
+        ));
+        std::fs::write(&library, header).expect("test FG header");
+        validate_options(&options, 4096, &fg).expect("FG alone needs no SR");
+        std::fs::remove_file(library).expect("remove FG header");
         let name = if cfg!(windows) {
             "nvngx_dlss.dll"
         } else {
@@ -198,7 +210,7 @@ mod tests {
         let library = folder.join(name);
         std::fs::write(&library, b"not a native library").expect("test library");
         assert!(matches!(
-            validate_options(&options, 4096),
+            validate_options(&options, 4096, &[Feature::SuperResolution]),
             Err(Error::InvalidInput(_))
         ));
         std::fs::remove_file(library).expect("remove test library");

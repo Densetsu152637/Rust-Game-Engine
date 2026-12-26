@@ -170,6 +170,9 @@ pub struct BakeRecord {
     pub bindings: BTreeMap<String, serde_json::Value>,
     /// Every Camera3D to its asset.
     pub cameras: BTreeMap<String, String>,
+    /// Which direct lights this bake replaces in the scene.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub baked_lights: Option<engine_project::rendering3d::BakedLights>,
     /// State before the first bake; a rebake carries it over.
     pub prior: PriorState,
 }

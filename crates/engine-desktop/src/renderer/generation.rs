@@ -14,6 +14,38 @@ use engine_render_pipeline::FeatureOverrides;
 use engine_render_pipeline::ViewId;
 
 impl GpuRenderer {
+    /// Render with a bounded flag-readback budget for the window presenter.
+    pub(crate) fn render_window_generation(
+        &mut self,
+        frame: &SceneRenderFrame,
+        world: Option<&World>,
+        budget: std::time::Duration,
+    ) -> Result<Option<RenderStats>> {
+        self.framegen.budget = Some(budget);
+        self.framegen.submitted = None;
+        let result = self.render_generated_with_world(frame, world);
+        self.framegen.budget = None;
+        result
+    }
+
+    pub(crate) fn generation_start(&self) -> std::time::Instant {
+        self.framegen
+            .submitted
+            .unwrap_or_else(std::time::Instant::now)
+    }
+
+    pub(crate) fn generation_slot(&self, index: usize) -> usize {
+        self.framegen.presentable[index]
+    }
+
+    pub(crate) fn generation_limit(&self) -> Option<std::num::NonZeroU32> {
+        #[cfg(feature = "dlss")]
+        if let crate::dlss::DeviceSupport::Ready(paths) = &self.upscaler.device.0 {
+            return paths.frame_generation_fps;
+        }
+        None
+    }
+
     /// Render the real frame through DLSS Frame Generation when requested and
     /// supported: the scene (optionally super-resolved) into the engine's
     /// HUD-less color, plus 2D/UI into its backbuffer, then NGX generates the
@@ -135,7 +167,9 @@ impl GpuRenderer {
         world: Option<&World>,
     ) -> Result<Option<RenderStats>> {
         let mut stage = self.take_stage();
+        self.hdr_frame = self.hdr.is_some();
         let result = self.generate_with_stage(&mut stage, frame, request, viewport, world);
+        self.hdr_frame = false;
         self.upscaler.dlss = Some(stage);
         result
     }
@@ -216,7 +250,7 @@ impl GpuRenderer {
     ///
     /// # Errors
     ///
-    /// Returns an error if reading a frame back fails.
+    /// Returns an error for HDR frames or if reading a frame back fails.
     pub fn capture_generated(&self) -> Result<Vec<CapturedFrame>> {
         self.capture_generated_frames()
     }
@@ -248,18 +282,26 @@ impl GpuRenderer {
             .as_mut()
             .context("no frame generation stage")?;
         let mut encoder = self.gpu.device.create_command_encoder(&Default::default());
+        let linear = self
+            .hdr
+            .as_mut()
+            .map(|hdr| hdr.linear_view(&self.gpu.device, self.info.width, self.info.height));
         stage.encode_composite(
             &self.gpu.device,
             &self.gpu.queue,
             &mut encoder,
             &CompositeDraw {
                 scene: source,
-                target,
+                target: linear.as_ref().unwrap_or(target),
                 format: self.info.format,
                 viewport: self.framegen.viewport,
+                gain: 1.0,
             },
         );
         self.gpu.queue.submit([encoder.finish()]);
+        if let Some(hdr) = self.hdr.as_mut() {
+            hdr.present(&self.gpu.device, &self.gpu.queue, target)?;
+        }
         self.gpu.check_errors().map_err(Error::external)
     }
 
@@ -273,6 +315,10 @@ impl GpuRenderer {
         else {
             return Ok(Vec::new());
         };
+        ensure!(
+            self.hdr.is_none(),
+            "RGBA8 capture is SDR only, use HDR presentation and linear readback"
+        );
         let [width, height] = fg.output;
         let read = |texture: &wgpu::Texture, generated| -> Result<CapturedFrame> {
             Ok(CapturedFrame {

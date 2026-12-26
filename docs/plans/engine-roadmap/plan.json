@@ -1,4 +1,24 @@
 {
+  "delivery": {
+    "dlss-fg-context-params": {
+      "date": "2026-12-26",
+      "prs": [
+        "Densetsu152637/Rust-Game-Engine#211"
+      ]
+    },
+    "dlss-fg-presentation": {
+      "date": "2026-12-26",
+      "prs": [
+        "Densetsu152637/Rust-Game-Engine#208"
+      ]
+    },
+    "rt-guide-buffers": {
+      "date": "2026-12-26",
+      "prs": [
+        "Densetsu152637/Rust-Game-Engine#210"
+      ]
+    }
+  },
   "gates": [],
   "groups": [
     {
@@ -96,6 +116,10 @@
     {
       "id": "release-trains",
       "title": "release-trains"
+    },
+    {
+      "id": "game-requests",
+      "title": "game-requests"
     }
   ],
   "moves": [],
@@ -135,6 +159,27 @@
       "note": "merged std-project-split-core-size-1 into std-project-split-core-size-2",
       "op": "merge",
       "rev": 4
+    },
+    {
+      "date": "2026-12-26",
+      "node": "rt-guide-buffers",
+      "note": "confirmed Densetsu152637/Rust-Game-Engine#210 as all pull requests of rt-guide-buffers",
+      "op": "complete",
+      "rev": 5
+    },
+    {
+      "date": "2026-12-26",
+      "node": "dlss-fg-presentation",
+      "note": "confirmed Densetsu152637/Rust-Game-Engine#208 as all pull requests of dlss-fg-presentation",
+      "op": "complete",
+      "rev": 6
+    },
+    {
+      "date": "2026-12-26",
+      "node": "dlss-fg-context-params",
+      "note": "confirmed Densetsu152637/Rust-Game-Engine#211 as all pull requests of dlss-fg-context-params",
+      "op": "complete",
+      "rev": 7
     }
   ],
   "schema": 1,

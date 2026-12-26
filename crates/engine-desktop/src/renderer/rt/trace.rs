@@ -17,8 +17,36 @@ pub(super) struct TraceRequest<'a> {
     pub(super) frame: &'a FrameInputs,
     pub(super) view: &'a ViewData,
     pub(super) normals: &'a wgpu::TextureView,
+    pub(super) guides: Option<&'a [wgpu::Texture; 3]>,
     pub(super) motion: &'a wgpu::TextureView,
     pub(super) screen: &'a [wgpu::TextureView; 4],
+}
+
+impl TraceRequest<'_> {
+    fn observe(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        observer: &mut engine_render_rt::ReconstructionObserver,
+        noisy: &wgpu::Texture,
+        size: [u32; 2],
+    ) {
+        let Some([normal_roughness, specular, diffuse]) = self.guides else {
+            return;
+        };
+        let inputs = engine_render_rt::ReconstructionInputs {
+            view: self.view.id.0,
+            frame: self.frame.serial,
+            size,
+            effect: self.effect.rt(),
+            noisy,
+            diffuse,
+            specular,
+            normal_roughness,
+        };
+        if inputs.is_compatible() {
+            observer(encoder, inputs);
+        }
+    }
 }
 
 impl Shared {
@@ -35,23 +63,16 @@ impl Shared {
             normals,
             motion,
             screen,
+            ..
         } = request;
-        #[allow(clippy::expect_used)] // Invariant: `hardware_blocker` checked it.
-        let rt = self.rt.clone().expect("checked by hardware_blocker");
+        let rt = self.rt.as_ref().ok_or("RT device missing")?;
         let Some(Ok(kernels)) = &self.kernels else {
             return Err("RT kernels missing".into());
         };
-        #[allow(clippy::expect_used)] // Invariant: `hardware_blocker` checked it.
-        let scene = self.scene.as_ref().expect("checked by hardware_blocker");
-        #[allow(clippy::expect_used)] // Invariant: `hardware_blocker` checked it.
-        let materials = self
-            .materials
-            .as_ref()
-            .expect("checked by hardware_blocker");
-        #[allow(clippy::expect_used)] // Invariant: passes are prepared.
-        let passes = self.passes.as_ref().expect("prepared");
-        #[allow(clippy::expect_used)] // Invariant: `encode` created it.
-        let targets = self.views.get_mut(&view.id).expect("created by encode");
+        let scene = self.scene.as_ref().ok_or("RT scene missing")?;
+        let materials = self.materials.as_ref().ok_or("RT materials missing")?;
+        let passes = self.passes.as_ref().ok_or("RT passes missing")?;
+        let targets = self.views.get_mut(&view.id).ok_or("RT targets missing")?;
         let size = targets.size;
         let gbuffer = RtGBuffer {
             world_position: &targets.position.view,
@@ -75,9 +96,21 @@ impl Shared {
                 eye,
             },
         )?;
-        let denoised_view = if traced.denoise {
+        let reconstruct = self.reconstruction.is_some();
+        for observer in [&mut self.observer, &mut self.reconstruction]
+            .into_iter()
+            .flatten()
+        {
+            request.observe(encoder, observer, &targets.outputs[index].texture, size);
+        }
+        let denoised_view = if reconstruct {
+            // Lighting must combine raw signals. Do not reuse conventional
+            // history across the gap when the camera switches back.
+            targets.denoisers[index] = None;
+            None
+        } else if traced.denoise {
             denoise_signal(
-                &rt,
+                rt,
                 &mut targets.denoisers[index],
                 encoder,
                 &DenoiserInputs {

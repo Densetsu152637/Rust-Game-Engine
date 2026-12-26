@@ -1,0 +1,34 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "fix-hiz-texture-coordinates",
+      "text": "the SPIR-V that naga writes for the Hi-Z shaders with clamped image reads is valid"
+    },
+    {
+      "done": true,
+      "origin": "fix-hiz-texture-coordinates",
+      "text": "the Hi-Z GPU tests pass with unchanged results"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [],
+  "group": "ci-hygiene",
+  "id": "fix-hiz-texture-coordinates",
+  "issues": [],
+  "kind": "pr",
+  "notes": "**Outcome:** also fixed the same fault in five ray-tracing shaders. The acceptance items are ticked when the combined train passes its build and GPU tests.\nChecked on the merged train on an RTX 5080: the Hi-Z, ray-tracing and lightmap bake tests passed.",
+  "paths": [
+    "crates/engine-render-hiz/"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#198"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "minor-set",
+  "status": "done",
+  "title": "signed texture coordinates in the Hi-Z shaders"
+}

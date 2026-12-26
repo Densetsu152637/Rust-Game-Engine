@@ -49,6 +49,8 @@ impl UpscalerMode {
 pub enum UpscalerBackend {
     /// NVIDIA DLSS Super Resolution.
     DlssSr,
+    /// NVIDIA DLSS Ray Reconstruction combined denoising and upscaling.
+    DlssRr,
     /// The engine's native temporal resolve.
     NativeTemporal,
 }

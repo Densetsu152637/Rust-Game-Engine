@@ -17,6 +17,16 @@ pub use xr::*;
 
 /// Action name to the binding tokens that drive it.
 pub type BindingMap = BTreeMap<String, Vec<String>>;
+
+/// A pointer sample in the 3D camera's output viewport, in physical pixels.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
+pub struct ViewportPointer {
+    /// Unclamped `[x, y]` from the top left, with y increasing downwards.
+    pub position: [f32; 2],
+    /// Output `[width, height]` in physical pixels.
+    pub size: [u32; 2],
+}
+
 /// The state of every input action for one tick.
 #[derive(Clone, Debug, Serialize, Deserialize, Resource, PartialEq)]
 #[serde(default)]
@@ -31,8 +41,11 @@ pub struct ActionFrame {
     pub released: BTreeSet<String>,
     /// Analogue value of each action.
     pub values: BTreeMap<String, f32>,
-    /// Pointer position.
+    /// Pointer position in logical 2D pixels.
     pub pointer: [f32; 2],
+    /// Desktop pointer for 3D picking, absent without a valid viewport sample.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pointer_3d: Option<ViewportPointer>,
     /// Scroll wheel movement this tick.
     pub wheel: [f32; 2],
     /// Whether the window has input focus.
@@ -47,6 +60,7 @@ impl Default for ActionFrame {
             released: BTreeSet::new(),
             values: BTreeMap::new(),
             pointer: [0.0; 2],
+            pointer_3d: None,
             wheel: [0.0; 2],
             focused: true,
         }

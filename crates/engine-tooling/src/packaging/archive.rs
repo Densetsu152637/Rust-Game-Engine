@@ -34,8 +34,22 @@ struct Entry {
 ///
 /// Returns `tooling.destination.exists`, `package.format` for a format other than zip
 /// or tar.gz, `tooling.path` for a staged file name that is not UTF-8, the failure of
-/// `populate`, or a staging, archive or I/O failure.
+/// `populate`, an invalid Linux DLSS-G package input, or a staging, archive or I/O failure.
 pub fn export_new_archive(
+    destination: &Path,
+    folder: &str,
+    format: PackageFormat,
+    executables: &[&str],
+    populate: impl FnOnce(&Path) -> Result<()>,
+) -> Result<()> {
+    let plugin = linux_fg_library();
+    export_archive(destination, folder, format, executables, |root| {
+        populate(root)?;
+        stage_linux_fg(root, plugin.as_deref())
+    })
+}
+
+fn export_archive(
     destination: &Path,
     folder: &str,
     format: PackageFormat,
@@ -91,6 +105,69 @@ pub fn export_new_archive(
             Error::from(error.error)
         }
     })?;
+    Ok(())
+}
+
+const FG_NAME: &str = "libnvidia-ngx-dlssg.so.310.9.16";
+
+/// Archives target the current host. AppImage export already requires Linux.
+pub(super) fn linux_fg_library() -> Option<PathBuf> {
+    if cfg!(target_os = "linux") {
+        std::env::var_os("ENGINE_PACKAGE_DLSSG").map(PathBuf::from)
+    } else {
+        None
+    }
+}
+
+/// NGX defaults to the executable directory. Only copy a specifically selected
+/// file, never scan a runtime or SDK directory for redistributables.
+pub(super) fn stage_linux_fg(root: &Path, plugin: Option<&Path>) -> Result<()> {
+    use std::io::Read;
+    let Some(path) = plugin else {
+        return Ok(());
+    };
+    if !path.is_absolute() || path.file_name() != Some(FG_NAME.as_ref()) {
+        return Err(Error::new(
+            "package.dlssg",
+            format!("ENGINE_PACKAGE_DLSSG must be an absolute path to {FG_NAME}"),
+        ));
+    }
+    let mut options = File::options();
+    options.read(true);
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        // Linux x86_64 and aarch64 O_NONBLOCK. Opening a FIFO without a
+        // writer must not block before the regular-file check.
+        const O_NONBLOCK: i32 = 0o4000;
+        options.custom_flags(O_NONBLOCK);
+    }
+    let mut file = options
+        .open(path)
+        .map_err(|error| Error::new("package.dlssg", format!("Cannot open {FG_NAME}: {error}")))?;
+    if !file.metadata()?.is_file() {
+        return Err(Error::new("package.dlssg", "Expected a regular file"));
+    }
+    // ELF64, little-endian, ET_DYN and a matching e_machine. This is a
+    // packaging sanity check. The publisher still verifies the SDK source.
+    let mut header = [0; 20];
+    file.read_exact(&mut header)
+        .map_err(|error| Error::new("package.dlssg", format!("Cannot read {FG_NAME}: {error}")))?;
+    let machine = match std::env::consts::ARCH {
+        "x86_64" => 62,
+        "aarch64" => 183,
+        _ => return Err(Error::new("package.dlssg", "Unsupported DLSS-G target")),
+    };
+    if &header[..6] != b"\x7fELF\x02\x01" || header[16..] != [3, 0, machine, 0] {
+        return Err(Error::new(
+            "package.dlssg",
+            format!("Expected a matching Linux shared library for {FG_NAME}"),
+        ));
+    }
+    let mut output = File::create_new(root.join(FG_NAME))?;
+    output.write_all(&header)?;
+    std::io::copy(&mut file, &mut output)?;
+    output.flush()?;
     Ok(())
 }
 
@@ -220,4 +297,160 @@ fn write_zip(sink: impl Write + Seek, folder: &str, entries: &[Entry]) -> Result
     }
     writer.finish().map_err(archive)?.flush()?;
     Ok(())
+}
+
+#[cfg(all(test, any(target_arch = "x86_64", target_arch = "aarch64")))]
+pub(super) mod tests {
+    use super::*;
+    use std::io::Read;
+
+    pub(crate) fn plugin_header() -> [u8; 21] {
+        let mut bytes = *b"\x7fELF\x02\x01\x01\0\0\0\0\0\0\0\0\0\x03\0\x3e\0!";
+        if cfg!(target_arch = "aarch64") {
+            bytes[18] = 183;
+        }
+        bytes
+    }
+
+    #[test]
+    fn linux_archives_preserve_plugin_name_and_bytes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let plugin = tmp.path().join("libnvidia-ngx-dlssg.so.310.9.16");
+        fs::write(&plugin, plugin_header()).unwrap();
+        let member = "game/libnvidia-ngx-dlssg.so.310.9.16";
+        let build = |name: &str, format| {
+            let dest = tmp.path().join(name);
+            export_archive(&dest, "game", format, &["runtime"], |root| {
+                fs::write(root.join("runtime"), b"host")?;
+                stage_linux_fg(root, Some(&plugin))
+            })
+            .unwrap();
+            File::open(dest).unwrap()
+        };
+        let mut zip = zip::ZipArchive::new(build("game.zip", PackageFormat::Zip)).unwrap();
+        let mut bytes = Vec::new();
+        zip.by_name(member)
+            .unwrap()
+            .read_to_end(&mut bytes)
+            .unwrap();
+        assert_eq!(bytes, plugin_header());
+
+        let tar = build("game.tar.gz", PackageFormat::TarGz);
+        let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(tar));
+        let mut entry = archive
+            .entries()
+            .unwrap()
+            .map(|entry| entry.unwrap())
+            .find(|entry| entry.path().unwrap().as_ref() == Path::new(member))
+            .unwrap();
+        assert_eq!(entry.header().mode().unwrap(), 0o644);
+        bytes.clear();
+        entry.read_to_end(&mut bytes).unwrap();
+        assert_eq!(bytes, plugin_header());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn plugin_selection_uses_only_explicit_linux_export_input() {
+        use std::process::Command;
+        const CHILD: &str = "ENGINE_TEST_FG_PACKAGE_CASE";
+        if let Ok(case) = std::env::var(CHILD) {
+            check_linux_exports(&case);
+            return;
+        }
+
+        let tmp = tempfile::tempdir().unwrap();
+        let plugin = tmp.path().join(FG_NAME);
+        fs::write(&plugin, plugin_header()).unwrap();
+        for case in ["unset", "valid", "invalid", "fifo"] {
+            let mut command = Command::new(std::env::current_exe().unwrap());
+            command
+                .arg("plugin_selection_uses_only_explicit_linux_export_input")
+                .env(CHILD, case)
+                .env("NGX_RUNTIME_DIR", tmp.path())
+                .env_remove("ENGINE_PACKAGE_DLSSG");
+            if case == "valid" {
+                command.env("ENGINE_PACKAGE_DLSSG", &plugin);
+            } else if case == "invalid" {
+                command.env("ENGINE_PACKAGE_DLSSG", tmp.path().join("wrong.so"));
+            } else if case == "fifo" {
+                fs::remove_file(&plugin).unwrap();
+                run_bounded(Command::new("mkfifo").arg(&plugin), "mkfifo");
+                command.env("ENGINE_PACKAGE_DLSSG", &plugin);
+            }
+            run_bounded(&mut command, case);
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    fn run_bounded(command: &mut std::process::Command, case: &str) {
+        use std::time::{Duration, Instant};
+        let mut child = command.spawn().unwrap();
+        let start = Instant::now();
+        loop {
+            match child.try_wait() {
+                Ok(Some(status)) => {
+                    assert!(status.success(), "{case}: {status}");
+                    break;
+                }
+                Ok(None) if start.elapsed() < Duration::from_secs(15) => {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                result => {
+                    let _ = child.kill();
+                    child.wait().unwrap();
+                    panic!("{case} failed or timed out: {result:?}");
+                }
+            }
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    fn check_linux_exports(case: &str) {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let dest = root.join("game.zip");
+        let export = export_new_archive(&dest, "game", PackageFormat::Zip, &["runtime"], |stage| {
+            fs::write(stage.join("runtime"), b"host")?;
+            Ok(())
+        });
+        fs::write(root.join("runtime"), b"host").unwrap();
+        let appdir = super::super::appimage::write_appdir_files(root, "Game");
+        if matches!(case, "invalid" | "fifo") {
+            assert!(export.is_err() && appdir.is_err());
+            assert!(!dest.exists() && !root.join(FG_NAME).exists());
+            return;
+        }
+        export.unwrap();
+        appdir.unwrap();
+        let mut zip = zip::ZipArchive::new(File::open(dest).unwrap()).unwrap();
+        let plugin = zip.by_name(&format!("game/{FG_NAME}"));
+        assert_eq!(plugin.is_ok(), case == "valid");
+        assert_eq!(root.join(FG_NAME).exists(), case == "valid");
+    }
+
+    #[test]
+    fn invalid_plugin_prevents_publication() {
+        let tmp = tempfile::tempdir().unwrap();
+        let plugin = tmp.path().join(FG_NAME);
+        let dest = tmp.path().join("game.zip");
+        let reject = |file: &Path| {
+            let result = export_archive(&dest, "game", PackageFormat::Zip, &[], |root| {
+                stage_linux_fg(root, Some(file))
+            });
+            assert!(result.is_err());
+            assert!(!dest.exists());
+        };
+        reject(&plugin);
+        reject(Path::new(FG_NAME));
+        fs::write(&plugin, b"MZ").unwrap();
+        reject(&plugin);
+        let mut wrong_machine = plugin_header();
+        wrong_machine[18] = 0;
+        fs::write(&plugin, wrong_machine).unwrap();
+        reject(&plugin);
+        let other = tmp.path().join("libnvidia-ngx-dlssg.so.1");
+        fs::write(&other, plugin_header()).unwrap();
+        reject(&other);
+    }
 }

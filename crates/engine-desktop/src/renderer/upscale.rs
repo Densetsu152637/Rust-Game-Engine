@@ -43,6 +43,8 @@ pub(crate) struct Upscaler {
     /// a history break the host requests explicitly.
     pub(super) native_sizes: Option<([u32; 2], [u32; 2])>,
     #[cfg(feature = "dlss")]
+    pub(super) reconstruction: Option<super::reconstruction::Stage>,
+    #[cfg(feature = "dlss")]
     pub(super) dlss: Option<dlss_stage::DlssStage>,
 }
 
@@ -57,6 +59,8 @@ impl Upscaler {
             failure: None,
             native_sizes: None,
             #[cfg(feature = "dlss")]
+            reconstruction: None,
+            #[cfg(feature = "dlss")]
             dlss: None,
         }
     }
@@ -69,6 +73,7 @@ impl Upscaler {
     pub fn set_device(&mut self, device: UpscalerDevice) {
         #[cfg(feature = "dlss")]
         {
+            self.reconstruction = None;
             self.dlss = None;
         }
         self.device = device;
@@ -179,7 +184,7 @@ pub(super) mod dlss_stage {
 // the native 3D path (which has no tone mapper either).
 @fragment fn fs_main(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
     let color = textureLoad(scene, vec2<i32>(position.xy - origin.xy), 0).rgb;
-    return vec4<f32>(max(color, vec3<f32>(0.0)), 1.0);
+    return vec4<f32>(max(color, vec3<f32>(0.0)) * origin.z, 1.0);
 }
 ";
 
@@ -271,6 +276,8 @@ pub(super) mod dlss_stage {
         pub format: wgpu::TextureFormat,
         /// `[x, y, width, height]` of the scene within `target`.
         pub viewport: [u32; 4],
+        /// Linear RGB gain. Presentation uses unity.
+        pub gain: f32,
     }
 
     impl DlssStage {
@@ -368,8 +375,12 @@ pub(super) mod dlss_stage {
                 output_size: output,
                 quality: engine_dlss::Quality::Quality,
             };
-            let context = engine_dlss::Context::new(device, queue, &options)
-                .map_err(|e| format!("DLSS initialization failed: {e}"))?;
+            let context = if self.paths.sr_unavailable.is_some() {
+                engine_dlss::Context::for_frame_generation(device, queue, &options)
+            } else {
+                engine_dlss::Context::new(device, queue, &options)
+            }
+            .map_err(|e| format!("DLSS initialization failed: {e}"))?;
             self.context = Some((context.clone(), options.clone()));
             Ok((context, options))
         }
@@ -387,6 +398,7 @@ pub(super) mod dlss_stage {
                 target,
                 format,
                 viewport,
+                gain,
             } = draw;
             let pipeline = self
                 .composite
@@ -404,7 +416,7 @@ pub(super) mod dlss_stage {
             queue.write_buffer(
                 &self.origin,
                 0,
-                bytemuck::cast_slice(&[viewport[0] as f32, viewport[1] as f32, 0.0, 0.0]),
+                bytemuck::cast_slice(&[viewport[0] as f32, viewport[1] as f32, gain, 0.0]),
             );
             let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("DLSS composite"),
@@ -497,6 +509,9 @@ mod tests {
                 runtime_dir: ".".into(),
                 log_dir: ".".into(),
                 frame_generation: None,
+                ray_reconstruction: false,
+                sr_unavailable: None,
+                frame_generation_fps: None,
             }));
             assert!(
                 upscaler

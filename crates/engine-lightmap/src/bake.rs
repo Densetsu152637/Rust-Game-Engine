@@ -20,15 +20,15 @@
 //!
 //! | Source | Reaches the texel over | In the map |
 //! | --- | --- | --- |
-//! | Static light | 0 reflections | no: `engine_direct_lighting` in `wgsl/lit.wgsl:56` draws it |
+//! | Static light | 0 reflections | only for fully baked lights |
 //! | Static light | 1 to `bounces` reflections | yes |
 //! | Sky, unlit mesh | 0 to `bounces` reflections | yes |
 //!
-//! A `Replace` binding drops every other diffuse indirect term (`material.wgsl:67-71`). So each row
-//! is counted once, either here or there. The renderer adds what the maps leave out: direct light,
-//! all specular light, lights that are not static, and the colour of the unlit meshes themselves
-//! (`lit.wgsl:59`). With [`SkyMode::Realtime`](crate::SkyMode::Realtime) the sky is one of these
-//! too, and the binding is `Add`. The renderer has no bounces of the sky, so these are then missing.
+//! A `Replace` binding drops every other diffuse indirect term (`material.wgsl:67-71`). By default
+//! the renderer still draws direct light and highlights. With `bake: all`, the runtime omits the
+//! published light from frames using its maps, including its highlights and light on dynamic objects.
+//! Unlit meshes still show their own colour (`lit.wgsl:59`). With [`SkyMode::Realtime`](crate::SkyMode::Realtime)
+//! the binding is `Add` and the renderer draws the sky light, which lacks sky bounces.
 //!
 //! The terms cannot overlap inside the estimator either. Lights are not surfaces, so a ray never
 //! finds one; they count only where a path samples them. Sky and unlit meshes are never sampled,
@@ -57,6 +57,10 @@
 //!      `p_i = E_i / sum of E_j` before shadows, and `E_i / p_i` is added (`lights.rs`).
 //!    - **Next ray.** The direction again has the density `cos / pi`, so the weight of the path
 //!      grows by `a / pi * cos / (cos / pi) = a`: `throughput *= a`.
+//!
+//! After tracing each path, the baker samples only fully baked lights at the receiver using the
+//! light selection and shadow tests of step 4. It adds their irradiance on the surface defined
+//! by the receiver normal, divided by pi. The renderer supplies the receiver material when sampling the map.
 //!
 //! There is no Russian roulette: a path has at most `bounces + 1` rays between surfaces, and as
 //! many shadow rays per bounce as lights are sampled there. Every random choice is divided by its
@@ -91,7 +95,7 @@ mod sky;
 mod solid;
 
 use crate::atlas::geometry::MAX_EDGE;
-use crate::denoise::{self, TracedRegion, denoise, denoise_in_steps};
+use crate::denoise::{self, TracedRegion, denoise_in_steps};
 use crate::dilate::dilate;
 use crate::error::{LightmapError, Result, Uv2Problem};
 use crate::output::{
@@ -124,10 +128,10 @@ const LARGE_FILL: f64 = 0.25;
 
 /// Bakes `plan`. The same input, settings and plan give the same bytes for any thread count.
 ///
-/// The maps hold irradiance / pi with the exposure of the input: the light of the sky and of unlit
-/// meshes, and the light of the static lights after at least one bounce. The renderer draws the
-/// direct light of the lights itself. `plan` must come from [`plan()`](crate::plan()) with the
-/// same input and settings.
+/// The maps hold exposed irradiance / pi from the baked sky, unlit meshes and static light
+/// bounces. Lights with [`direct`](crate::BakeLight::direct) also contribute at the receiver.
+/// The runtime omits those lights when the camera uses their published maps. `plan` must come
+/// from [`plan()`](crate::plan()) with the same input and settings.
 ///
 /// Texels inside solid meshes take the light of their neighbours. Warnings name the regions where
 /// these are many or all, and those that stay black.
@@ -142,7 +146,6 @@ const LARGE_FILL: f64 = 0.25;
 /// # Errors
 /// - [`LightmapError::Setting`] if `settings` are not valid or `control` asks for more than 256
 ///   threads.
-/// - [`LightmapError::Unsupported`] if the settings ask for a filter that does not exist yet.
 /// - [`LightmapError::Limit`] for more than 4,000,000 triangles over all instances, 1024 lights,
 ///   1 GiB of textures, 4096 receivers, 8 maps, or a map edge above 2048.
 /// - [`LightmapError::Input`] for a value that is not finite, an index, count or size that does not
@@ -164,7 +167,6 @@ pub fn bake(
             message: format!("{} is outside 1..={MAX_THREADS}", control.threads),
         });
     }
-    check_filters(input, settings)?;
     check_plan(input, plan)?;
     let steps = plan.regions.len() as u64 + 1;
     report(control, BakePhase::Prepare, 0, steps)?;
@@ -212,28 +214,6 @@ fn report(control: &BakeControl<'_>, phase: BakePhase, done: u64, total: u64) ->
         return Err(LightmapError::Cancelled);
     }
     (control.progress)(BakeProgress { phase, done, total });
-    Ok(())
-}
-
-/// Runs the requested filters on nothing, so that one that is not supported fails before the
-/// trace and not after it.
-fn check_filters(input: &BakeInput, settings: &BakeSettings) -> Result<()> {
-    if settings.denoise {
-        denoise(&mut TracedRegion {
-            region: Region {
-                instance: 0,
-                lightmap: 0,
-                origin: [0, 0],
-                size: [0, 0],
-            },
-            texels: Vec::new(),
-            halves: [Vec::new(), Vec::new()],
-            valid: Vec::new(),
-        })?;
-    }
-    if settings.seams {
-        fit_seams(input, &[], &mut [])?;
-    }
     Ok(())
 }
 

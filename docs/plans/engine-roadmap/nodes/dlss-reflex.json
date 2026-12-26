@@ -1,0 +1,29 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "dlss-reflex",
+      "text": "Use a supported wgpu hook to create a latency-enabled swapchain, synchronize simulation and presentation markers, and verify latency and fallback on supported hardware."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "dlss-fg-presentation"
+  ],
+  "group": "dlss-completion",
+  "id": "dlss-reflex",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owner decision 2026-12-26: retain wgpu. Defer Reflex until wgpu exposes the required hook for VkSwapchainLatencyCreateInfoNV. Recheck the supported API before scheduling.",
+  "paths": [
+    "crates/engine-desktop/src/window"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "owner-deferred",
+  "title": "Enable NVIDIA Reflex when wgpu supports low-latency swapchain creation"
+}

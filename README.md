@@ -45,7 +45,7 @@ protocols need an adapter. See [Custom and accessible input](docs/custom-input.m
 | `crates/engine-project-logic` | Game logic layer of `engine-project` (AI, gameplay abilities and progression, script hosts); use it through `engine-project` |
 | `crates/engine-project` | Authored schemas and typed component catalog, hierarchy, callbacks, simulation/network/UI adapters, runtime snapshots, persistence and transactional scene/prefab editing |
 | `crates/engine-desktop` | Main-thread winit host, 2D sprites and depth-tested 3D scenes, materials/custom WGSL, input, headless runner and native render passes |
-| `crates/engine-dlss` | Optional standalone NVIDIA DLSS Super Resolution (NGX/Vulkan) crate; not part of the renderer's default path |
+| `crates/engine-dlss` | Optional NVIDIA NGX/Vulkan adapters for DLSS Super Resolution, Frame Generation and Ray Reconstruction |
 | `crates/engine-audio` | PCM clips, deterministic stereo mixer, spatial sources, binaural/reverb/Doppler acoustic DSP, CPAL device output |
 | `crates/engine-acoustics` | Acoustic world (BVH, 2D proxy, materials, rooms), CPU ray-traced propagation, reverb fitting and the propagation service |
 | `crates/engine-acoustics-gpu` | Hardware ray-query and compute GPU tiers of the propagation backend, with self-tests and fallback |
@@ -192,9 +192,10 @@ finds bounded paths through runtime and MCP tools; it has no crowd avoidance
 with a native authorization policy; it has no prediction, rollback, matchmaking or
 NAT traversal, and plaintext APIs remain for trusted LANs
 ([Multiplayer](docs/networking.md)). The optional `engine-dlss` crate provides
-NVIDIA DLSS Super Resolution on Vulkan as a standalone crate; Frame Generation,
-Ray Reconstruction and DLSS 5 neural rendering are not implemented
-([DLSS](docs/dlss.md)). Packages are host-native
+[DLSS Super Resolution and Frame Generation](docs/dlss.md) for desktop Vulkan.
+For hardware ray-traced scenes, [desktop Ray Reconstruction](docs/desktop-ray-reconstruction.md)
+combines denoising and upscaling using the [DLSSD adapter](docs/dlss-rr.md).
+DLSS 5 neural rendering remains unavailable. Packages are host-native
 directories, not signed installers or store submissions. Domain documentation
 records these limits and the tests that establish each feature.
 

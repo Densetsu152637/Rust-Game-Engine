@@ -15,6 +15,8 @@ wgpu = { workspace = true, features = ["std", "parking_lot", "dx12", "metal", "v
 
 [dev-dependencies]
 divan.workspace = true
+# Writes the shaders' SPIR-V in tests/shader_spirv.rs; wgpu already builds naga.
+naga = { workspace = true, features = ["wgsl-in", "spv-out"] }
 pollster = "0.4"
 
 [[bench]]

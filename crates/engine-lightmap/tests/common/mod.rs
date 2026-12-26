@@ -166,6 +166,7 @@ pub fn light(shape: BakeLightShape, intensity: [f32; 3]) -> BakeLight {
         entity: "light".to_owned(),
         intensity,
         shape,
+        direct: false,
         casts_shadows: true,
     }
 }

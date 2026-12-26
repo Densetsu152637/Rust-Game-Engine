@@ -75,7 +75,7 @@ pub(super) fn create_targets(
     options: &FrameGenerationOptions,
     color: wgpu::TextureFormat,
     native_color: vk::Format,
-) -> [Target; 5] {
+) -> [Target; 7] {
     let (output, render) = (options.output_size, options.render_size);
     [
         Target::new(
@@ -118,6 +118,22 @@ pub(super) fn create_targets(
             native_color,
             true,
         ),
+        Target::new(
+            device,
+            "DLSS-G UI alpha",
+            if options.ui_alpha { output } else { [1, 1] },
+            wgpu::TextureFormat::R8Unorm,
+            vk::Format::R8_UNORM,
+            false,
+        ),
+        Target::new(
+            device,
+            "DLSS-G real",
+            if options.output_real { output } else { [1, 1] },
+            color,
+            native_color,
+            true,
+        ),
     ]
 }
 /// The NGX disable-interpolation flag buffer and its readback copy.
@@ -132,7 +148,7 @@ pub(super) fn create_flag_buffers(device: &wgpu::Device) -> (wgpu::Buffer, wgpu:
     });
     let readback = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("DLSS-G disable readback"),
-        size: DISABLE_SIZE,
+        size: DISABLE_SIZE * super::evaluate::MAX_BATCH as u64,
         usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     });

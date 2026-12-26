@@ -5,7 +5,7 @@
 use crate::{Error, Result};
 
 #[cfg(ngx_available)]
-mod native;
+pub(crate) mod native;
 #[cfg(ngx_available)]
 pub use native::FrameGenerator;
 
@@ -31,6 +31,12 @@ pub struct FrameGenerationOptions {
     /// Whether every evaluation supplies a HUD-less scene color. Required for
     /// FG to keep UI stable; without it the backbuffer must contain no UI.
     pub hudless: bool,
+    /// Supply a UI alpha mask with HUD-less color for NGX recomposition.
+    pub ui_alpha: bool,
+    /// Supply a real-frame destination for NGX diagnostics.
+    pub output_real: bool,
+    /// Allow smaller depth and motion textures up to the render size.
+    pub dynamic_resolution: bool,
 }
 impl FrameGenerationOptions {
     /// Check the sizes against a device's largest 2D texture dimension.
@@ -50,10 +56,18 @@ impl FrameGenerationOptions {
     ///     render_size: [1280, 720],
     ///     color_format: ColorFormat::Rgba8Unorm,
     ///     hudless: true,
+    ///     ui_alpha: false,
+    ///     output_real: false,
+    ///     dynamic_resolution: false,
     /// };
     /// assert!(options.validate(8192).is_ok());
     /// ```
     pub fn validate(&self, maximum_dimension: u32) -> Result<()> {
+        if self.ui_alpha && !self.hudless {
+            return Err(Error::InvalidInput(
+                "UI alpha requires HUD-less color".into(),
+            ));
+        }
         let valid = |size: [u32; 2]| size.iter().all(|&x| x > 0 && x <= maximum_dimension);
         if !valid(self.output_size) || !valid(self.render_size) {
             return Err(Error::InvalidInput(format!(
@@ -171,6 +185,8 @@ pub struct GenerationFrame {
     pub camera_motion_included: bool,
     /// Color buffers hold HDR values for an HDR display.
     pub hdr: bool,
+    /// The application is showing a menu or video instead of gameplay.
+    pub not_rendering_game_frames: bool,
     /// The camera is orthographic.
     pub orthographic: bool,
     /// Which generated frame of the pair to produce.
@@ -186,6 +202,7 @@ impl Default for GenerationFrame {
             depth_inverted: false,
             camera_motion_included: true,
             hdr: false,
+            not_rendering_game_frames: false,
             orthographic: false,
             interpolation: Interpolation::default(),
         }
@@ -345,6 +362,10 @@ pub struct GenerationInputs<'a> {
     pub backbuffer: &'a wgpu::Texture,
     /// Scene color before UI; required exactly when options.hudless is true.
     pub hudless: Option<&'a wgpu::Texture>,
+    /// Display-sized R8Unorm UI opacity. Supply the composited backbuffer too.
+    pub ui_alpha: Option<&'a wgpu::Texture>,
+    /// Separate COPY_DST for the real frame, including any NGX modifications.
+    pub output_real: Option<&'a wgpu::Texture>,
     /// Depth at render size.
     pub depth: &'a wgpu::Texture,
     /// Motion vectors at render size.
@@ -419,7 +440,19 @@ mod tests {
             render_size: [1280, 720],
             color_format: ColorFormat::Rgba8Unorm,
             hudless: true,
+            ui_alpha: false,
+            output_real: false,
+            dynamic_resolution: false,
         }
+    }
+
+    #[test]
+    fn ui_recomposition_needs_both_inputs() {
+        let mut config = options();
+        config.ui_alpha = true;
+        config.validate(4096).unwrap();
+        config.hudless = false;
+        assert!(matches!(config.validate(4096), Err(Error::InvalidInput(_))));
     }
 
     #[test]

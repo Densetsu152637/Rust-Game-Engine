@@ -161,13 +161,16 @@ impl Scene {
             return Ok(());
         };
         mark.validate()?;
-        if c.mesh_renderer.is_some() {
-            return Ok(());
-        }
         let has_light = c.directional_light.is_some()
             || c.point_light.is_some()
             || c.spot_light.is_some()
             || c.area_light.is_some();
+        if c.mesh_renderer.is_some() {
+            if !has_light && mark.bake == crate::rendering3d::LightBake::All {
+                return Err(self.component_error(entity, "LightmapStatic bake all needs a light"));
+            }
+            return Ok(());
+        }
         if !has_light {
             return Err(self.component_error(
                 entity,

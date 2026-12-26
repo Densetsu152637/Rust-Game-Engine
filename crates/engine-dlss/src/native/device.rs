@@ -9,6 +9,34 @@ use std::{
     sync::atomic::Ordering,
 };
 
+impl Feature {
+    pub(super) fn native_id(self) -> Result<u32> {
+        match self {
+            Self::SuperResolution => Ok(1),
+            Self::FrameGeneration => Ok(11),
+            Self::RayReconstruction => Ok(13),
+            Self::NeuralRendering => {
+                Err(Error::Unavailable("no public neural-rendering ABI".into()))
+            }
+        }
+    }
+}
+
+fn require_nvidia(vendor: u32) -> Result<()> {
+    if vendor != 0x10de {
+        return Err(Error::Unavailable(
+            "DLSS requires an NVIDIA Vulkan adapter".into(),
+        ));
+    }
+    Ok(())
+}
+
+#[test]
+fn unsupported_hardware_reports_vendor_requirement() {
+    let error = require_nvidia(0x1002).expect_err("unsupported Vulkan adapter");
+    assert!(matches!(error, Error::Unavailable(msg) if msg.contains("NVIDIA")));
+}
+
 /// Create a Vulkan device with the SR extensions requested by the installed NGX
 /// runtime. Unsupported adapters and unknown extension requirements are errors;
 /// the caller can create its ordinary wgpu device and retain normal rendering.
@@ -38,12 +66,9 @@ pub fn create_device_for_features(
     options: &SessionOptions,
     features: &[Feature],
 ) -> Result<(wgpu::Device, wgpu::Queue)> {
-    validate_options(options, adapter.limits().max_texture_dimension_2d)?;
-    if adapter.get_info().vendor != 0x10de {
-        return Err(Error::Unavailable(
-            "DLSS requires an NVIDIA Vulkan adapter".into(),
-        ));
-    }
+    let maximum = adapter.limits().max_texture_dimension_2d;
+    validate_options(options, maximum, features)?;
+    require_nvidia(adapter.get_info().vendor)?;
     if !adapter.features().contains(desc.required_features)
         || !desc.required_limits.check_limits(&adapter.limits())
     {
@@ -104,14 +129,7 @@ fn query_extensions(
     let instance = hal.shared_instance();
     let mut required = Vec::new();
     for feature in features {
-        let feature_id = match feature {
-            Feature::SuperResolution => 1,
-            Feature::FrameGeneration => 11,
-            Feature::RayReconstruction => 13,
-            Feature::NeuralRendering => {
-                return Err(Error::Unavailable("no public neural-rendering ABI".into()));
-            }
-        };
+        let feature_id = feature.native_id()?;
         let mut names = [[0 as c_char; 256]; 16];
         let mut count = 0;
         // SAFETY: valid borrowed Vulkan handles and output storage, with exact C ABI.

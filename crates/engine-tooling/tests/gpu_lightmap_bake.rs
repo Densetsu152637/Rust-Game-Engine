@@ -35,13 +35,13 @@
 //! **The factor 0.96.** At roughness 1, `F = F0 + (max(1 - 1, F0) - F0) * (..)^5 = F0`, and
 //! `F0 = 0.04` for metallic 0 (`material.wgsl:54-55`), at every angle. The reference has no
 //! Fresnel term. The test divides lit pixels of the baked image by `1 - 0.04`; an unlit pixel shows
-//! its colour as it is (`engine-render-pipeline/src/wgsl/lit.wgsl:75`) and is not divided.
+//! its colour as it is (`engine-render-pipeline/src/wgsl/lit.wgsl:76`) and is not divided.
 //!
 //! **Units and exposure.** Both images are linear RGB radiance with the exposure applied. Only
 //! lights are multiplied by the exposure of the camera
 //! (`engine-desktop/src/renderer/scene3d.rs:237`), and these scenes have none. The ambient light
 //! and the colour of an unlit mesh are exposed as authored: the renderer reads them unscaled
-//! (`scene3d.rs:90`, `lit.wgsl:27`, `:75`) and so does the bake
+//! (`scene3d.rs:90`, `lit.wgsl:27`, `:76`) and so does the bake
 //! (`engine-tooling/src/lightmap/collect/camera.rs:151-168`, `collect/material.rs`). The path
 //! tracer has no exposure at all, so it gets the same numbers as `emissive` and as sky radiance.
 //! The cameras have the exposure [`EXPOSURE`]: if any step applied it to these terms, the images

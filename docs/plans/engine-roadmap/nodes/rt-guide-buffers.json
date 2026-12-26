@@ -1,0 +1,40 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "rt-guide-buffers",
+      "text": "Matched diffuse and specular albedo, normal and roughness outputs and noisy lighting are available to reconstruction before denoising."
+    },
+    {
+      "done": true,
+      "origin": "rt-guide-buffers",
+      "text": "Check frame sizes, formats, resize and fallback without changing default rendering."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-render-rt"
+  ],
+  "group": "dlss-completion",
+  "id": "rt-guide-buffers",
+  "issues": [],
+  "kind": "pr",
+  "notes": "At 290f744e the two material guide GPU tests passed on RTX 5080 Vulkan driver 621.47, including resize and coplanar unsupported surfaces. The desktop trace observer test also passed. These tests exercise the producers independently of the NGX evaluation path.\nMerged in be412cc4 (#210) after all four hosted checks passed.",
+  "paths": [
+    "crates/engine-desktop/src/renderer/rt",
+    "crates/engine-desktop/src/renderer/rt.rs",
+    "crates/engine-render-pipeline/src",
+    "crates/engine-render-rt",
+    "docs/rendering-raytracing.md"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#210"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "few-medium",
+  "status": "done",
+  "title": "Produce material guide buffers for ray reconstruction"
+}

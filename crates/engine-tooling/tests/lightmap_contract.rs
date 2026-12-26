@@ -178,6 +178,7 @@ fn record(hash: &str) -> BakeRecord {
     BakeRecord {
         version: 1,
         baker: text("engine-lightmap 0.1.0"),
+        baked_lights: None,
         scene: "scenes/main.json".into(),
         asset: text("lightmaps-main-01234567"),
         created_asset: true,

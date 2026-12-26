@@ -164,20 +164,24 @@ unchanged: the sRGB surface still receives hardware-encoded linear colour.
 
 ## Frame Generation
 
-DLSS Frame Generation in this engine uses an 8-bit SDR colour path
-(`Rgba8Unorm` backbuffer, `hdr = false`; `engine-dlss/src/framegen.rs:15-19`,
-`framegen/native.rs:60,865`) and a late presentation composite that writes the
-surface format directly. The SDK binding supports `Rgba16Float` with
-`GenerationFrame::hdr`, but the desktop renderer has not been validated with
-it, and it could not be tested here. HDR output therefore gates Frame
-Generation off: `FrameGeneration::set_output_gate` makes `precheck` return
-"frame generation is unavailable while HDR output is active ...", the camera's
-`frame_generation_status` is `Fallback` with that reason, and real frames
-present through the HDR path. Turning HDR off removes the gate. The DLSS SDK
-bindings are unchanged.
+DLSS Frame Generation uses display-linear `Rgba16Float` scene and output
+textures with `GenerationFrame::hdr` enabled. NGX sees the scene before UI.
+The host replays overlays and final filters once for each presented image,
+then applies the same scRGB or PQ output pass used for native frames.
+Changing the output encoding discards the prior generator and its history.
 
-DLSS Super Resolution is not gated: its output feeds the same unclamped output
-stage.
+On the tested RTX 5080, unscaled FP16 interpolation returned 1.0 for a
+4.0 highlight with the HDR flag set. The host divides linear RGB by
+`4 * peak_nits / paper_white_nits` before evaluation and restores the scale
+before drawing the overlay. This reserves four display peaks for highlight
+rolloff. Larger values can saturate in generated frames. The real frame
+retains its original display-linear range.
+
+A missing FP16 storage capability, unavailable NGX feature or incompatible
+overlay falls back to real HDR frames with a reason. The SDR path keeps
+its sRGB views over `Rgba8Unorm` textures. RGBA8 capture is SDR-only.
+For HDR readback, present the desired frame and read `hdr_linear_texture`
+or the encoded target.
 
 ## Fallback
 
@@ -193,8 +197,7 @@ Nothing reports HDR active unless the configured surface is `Rgba16Float` +
 - Post-effects that run after the output stage on the final image (depth of
   field, motion blur, spatial AA) now see display-linear unclamped values in the
   float image; they were not validated in HDR output.
-- `composite_presentations` (late presentation, used by Frame Generation) and
-  XR eye targets do not use the HDR path (Frame Generation is gated off in HDR).
+- XR eye targets do not use the HDR path.
 - The window surface path in `engine-render-wgpu/src/surface.rs` (the generic
   backend) stays sRGB-only.
 - HLG, encoded extended sRGB/P3, HDR metadata (ST 2086/MaxCLL) and dynamic
@@ -220,7 +223,9 @@ GPU tests are offscreen readbacks and are `#[ignore]` by default (run with
   validation.
 - `engine-desktop/tests/gpu_hdr.rs`: scene above paper white plus UI at paper
   white on a scRGB and a PQ target, SDR bit-identical when HDR is off or after
-  a toggle, resize keeping the format, the Frame Generation gate.
+  a toggle, resize keeping the format, and real-frame fallback. With `dlss`
+  and the SDK, `frame_generation_replays_linear_hdr_once` checks half-opacity
+  UI, a replayable composite and both output encodings.
 
 Presenting on a real monitor is a separate manual check.
 

@@ -2,7 +2,7 @@
 //! resources passed to native/ngx_dlssg.cpp, which is compiled against
 //! NVIDIA's headers. Raw pointers never leave this module.
 mod evaluate;
-mod setup;
+pub(crate) mod setup;
 mod target;
 
 use super::{FrameGenerationOptions, FrameGenerationStatus};
@@ -17,8 +17,6 @@ use target::Target;
 use super::GenerationFrame;
 #[cfg(test)]
 use evaluate::native_frame;
-#[cfg(test)]
-use setup::validate_runtime;
 
 #[cfg(windows)]
 type Wide = u16;
@@ -67,15 +65,17 @@ struct NativeFrame {
     camera_motion_included: u32,
     hdr: u32,
     orthographic: u32,
+    non_game: u32,
     multi_frame_count: u32,
     multi_frame_index: u32,
     frame_id: u64,
 }
 #[repr(C)]
 struct Resources {
-    images: [Image; 5],
+    images: [Image; 7],
     disable_buffer: u64,
     disable_size: u32,
+    render_size: [u32; 2],
 }
 unsafe extern "C" {
     fn engine_ngx_api_version() -> u32;
@@ -87,6 +87,9 @@ unsafe extern "C" {
         render_height: u32,
         format: u32,
         hudless: u32,
+        ui_alpha: u32,
+        output_real: u32,
+        dynamic_resolution: u32,
         out: *mut *mut c_void,
         caps: *mut Caps,
     ) -> u32;
@@ -128,6 +131,8 @@ const DEPTH: usize = 1;
 const MOTION: usize = 2;
 const HUDLESS: usize = 3;
 const OUTPUT: usize = 4;
+const ALPHA: usize = 5;
+const REAL: usize = 6;
 const DISABLE_SIZE: u64 = 4;
 /// Written before every evaluation. NGX writes zero (interpolated) or a
 /// nonzero first byte (disabled); an intact sentinel means "not reported".
@@ -136,16 +141,17 @@ const DISABLE_SENTINEL: [u8; DISABLE_SIZE as usize] = [0xff; DISABLE_SIZE as usi
 /// A thread-confined NGX DLSS Frame Generation feature with private native
 /// resources. Every evaluation copies caller inputs into private textures,
 /// records NGX, copies the generated frame into the caller's texture, then
-/// submits and waits. Presentation and pacing remain the caller's job.
+/// retains the batch until flag readback completes. Presentation and pacing remain the caller's job.
 /// Size, format or HUD-less changes require a new generator.
 #[must_use]
 pub struct FrameGenerator {
     bridge: Bridge,
     device: wgpu::Device,
     queue: wgpu::Queue,
-    targets: [Target; 5],
+    targets: [Target; 7],
     disable: wgpu::Buffer,
     readback: wgpu::Buffer,
+    pending: Option<evaluate::Pending>,
     options: FrameGenerationOptions,
     status: FrameGenerationStatus,
     failure: Option<Error>,
@@ -179,13 +185,6 @@ impl Drop for FrameGenerator {
     }
 }
 
-/// Official runtime file NGX loads for DLSS-G. Linux packaging of DLSS-G is not
-/// validated here; NGX reports a missing runtime through FeatureInitResult.
-const FG_RUNTIME: &str = if cfg!(windows) {
-    "nvngx_dlssg.dll"
-} else {
-    "the NGX DLSS-G library"
-};
 fn extent(size: [u32; 2]) -> wgpu::Extent3d {
     wgpu::Extent3d {
         width: size[0],
@@ -205,31 +204,17 @@ fn check(operation: &'static str, code: u32) -> Result<()> {
 mod tests {
     use super::*;
     #[test]
-    #[cfg(windows)]
-    fn rejects_missing_and_malformed_frame_generation_runtime() {
-        let folder =
-            std::env::temp_dir().join(format!("engine-dlss-fg-runtime-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).expect("temporary directory");
-        let error = validate_runtime(&folder).expect_err("missing runtime");
-        assert!(matches!(&error, Error::Unavailable(m) if m.contains("nvngx_dlssg.dll")));
-        let library = folder.join("nvngx_dlssg.dll");
-        std::fs::write(&library, b"not a library").expect("test library");
-        assert!(matches!(
-            validate_runtime(&folder),
-            Err(Error::InvalidInput(_))
-        ));
-        std::fs::remove_file(library).expect("remove test library");
-        std::fs::remove_dir(folder).expect("remove temporary directory");
-    }
-    #[test]
     fn native_frame_flattens_rows_and_carries_flags() {
         let mut frame = GenerationFrame::default();
         frame.camera.clip_to_prev_clip[1][2] = 7.;
+        frame.not_rendering_game_frames = true;
+        frame.hdr = true;
         frame.interpolation = crate::Interpolation { index: 2, count: 3 };
         let native = native_frame(&frame, true, 9);
         assert_eq!(native.clip_to_prev_clip[6], 7.);
         assert_eq!(native.reset, 1);
         assert_eq!((native.multi_frame_index, native.multi_frame_count), (2, 3));
         assert_eq!(native.frame_id, 9);
+        assert_eq!((native.non_game, native.hdr), (1, 1));
     }
 }

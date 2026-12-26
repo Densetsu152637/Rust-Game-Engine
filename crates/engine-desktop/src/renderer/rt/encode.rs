@@ -21,6 +21,9 @@ impl Shared {
         let view = ctx.view.clone();
         let depth = ctx.depth()?.view.clone();
         let normals = ctx.normals().map(|t| t.view.clone());
+        let guides = ctx
+            .rt_guides()
+            .map(|guides| guides.each_ref().map(|target| target.texture.clone()));
         let motion = ctx.motion().map(|t| t.view.clone());
         let screen = ctx
             .screen_lighting()
@@ -66,6 +69,7 @@ impl Shared {
                     frame: &frame,
                     view: &view,
                     normals: &normals,
+                    guides: guides.as_ref(),
                     motion: &motion,
                     screen: &screen,
                 },

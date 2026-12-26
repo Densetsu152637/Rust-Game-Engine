@@ -47,8 +47,17 @@ All fields are optional:
 | `density` | 1 | Multiplies the texels per metre of this mesh, 0.01 to 100. Raise it for a floor with fine shadows, lower it for a distant wall. |
 | `receive` | true | `false` gives the mesh no map of its own; it still blocks and reflects light for the others. |
 | `side` | `front` | The side that is baked. `back` is for a room built as one mesh whose normals point outwards. |
+| `bake` | `indirect` | On lights, `all` also bakes direct diffuse illumination. |
 
-On a light without a mesh, leave the fields at their defaults.
+On a light without a mesh, leave `density`, `receive` and `side` at their defaults.
+Set `"LightmapStatic": {"bake": "all"}` on a fixed light to bake its direct light and shadows
+onto static receivers. Publishing writes `baked_lights` in the scene with the target asset and the
+enabled light components it baked. When that asset supplies the camera's maps, the renderer omits
+those lights from the frame. `--clear` removes the record and restores live lighting. Rebake after
+changing a light or its mode.
+
+**Dynamic objects receive no light from a fully baked light.** It also loses live highlights and
+moving shadows. Keep `indirect` for lights that must illuminate characters or drive the live sky.
 
 The bake refuses a mesh or light that can move or change its shape, and says why
 (`lightmap.static.invalid`): one with a dynamic or kinematic body, a character controller, a skin,
@@ -201,20 +210,25 @@ use `--check` with your settings. The warning does not stop the package.
 
 | Light | In the maps | Live |
 | --- | --- | --- |
-| Static light, direct | no | yes, with shadows and highlights |
+| Static light, direct (default) | no | yes, with shadows and highlights |
+| Fully baked light, direct | diffuse | no |
 | Static light, after one or more bounces | yes | no |
 | Sky: the global environment of the `indirect` asset, or without one the camera's `ambient` and the sky of its `atmosphere` | yes, unless `--sky realtime` | highlights only |
 | Unlit static meshes, as light sources | yes | they show their own colour |
 | Lights without `LightmapStatic` | no | direct light only |
 
-So a static light can still cast the shadow of a moving character, and moving it makes only the
-bounced part wrong until the next bake. Objects without a map keep using probes and ambient light. Normal maps do not
-change the baked part.
+By default a static light can still cast the shadow of a moving character. Moving that light makes
+only the bounced part wrong until the next bake. Objects without a map keep using probes and ambient
+light. Normal maps do not change the baked part.
 
 Screen-space ambient occlusion still darkens baked light. Screen-space or ray-traced GI replaces it
 where it runs.
 
 ## Accuracy
+
+The GPU test `rough_floor_matches_live_direct_light` in
+`crates/engine-tooling/tests/gpu_lightmap_atmosphere.rs` compares the mean linear HDR colour
+of a rough floor before and after baking a single overhead light. Each channel must agree within 5%.
 
 `crates/engine-tooling/tests/gpu_lightmap_bake.rs` bakes three small scenes, draws them with the
 renderer and compares the pixels, before tone mapping, with the reference path tracer of
@@ -253,15 +267,17 @@ the shadowing of the static meshes, so a room gets sky light only through its wi
 light of the static suns, reddened by the air as in the game. Nothing needs to be set for this.
 
 - **The suns** are the first four enabled `DirectionalLight`s by entity ID, as in the game. All of them light the
-  baked sky, also one without `LightmapStatic`; the mark only decides whether its bounced light is baked.
+  baked sky, including suns without `LightmapStatic`. Marking a sun bakes its bounced light.
+  With `"bake": "all"` the baker also samples the sun at each receiver. The runtime then leaves
+  that sun out of frames using the published maps, so it no longer lights the live atmosphere.
 - **A sun that moves in the game** (a day and night cycle) leaves the maps with the sky of the scene file. Bake with
   `--sky realtime`, and do not mark the sun. Then the sky stays live, but nothing in the scene shades it.
 - **The altitude** is that of the camera in the scene file. It matters over hundreds of metres, not over a few. A
   change of the camera's height makes the bake stale; other moves of the camera do not.
 - **Several cameras** should have the same atmosphere. The bake uses that of one camera and warns about each
   camera with other settings or another height (`lightmap.warning.atmosphere`).
-- **Clouds** are not in the maps. Their shadows stay live and dim only the direct sun; the baked bounce and
-  the baked sky do not darken under a cloud. Fog and aerial perspective are live too.
+- **Clouds** are absent from the maps. Their shadows dim only live direct sunlight. Baked direct
+  light, bounces and sky light stay unchanged under a cloud. Fog and aerial perspective are live too.
 - With a global environment in the `indirect` asset, or with `"engine.atmosphere.lighting": false` in
   `render_features`, the sky of the atmosphere does not light surfaces in the game, so it is not baked either. The suns
   are still reddened.

@@ -42,6 +42,30 @@ pub(crate) use host::RtHost;
 
 use engine_render_rt::{RtEffect, RtEffectsSettings};
 
+impl super::GpuRenderer {
+    /// Opt into per-signal material guides and raw lighting before denoising.
+    /// Pass `None` to stop. Raster fallback and views without matching
+    /// material guides never notify the observer. The observer runs while
+    /// encoding and must not re-enter the renderer or modify its textures.
+    pub fn set_reconstruction_observer(
+        &mut self,
+        observer: Option<engine_render_rt::ReconstructionObserver>,
+    ) {
+        shared::lock(&self.rt.shared).observer = observer;
+    }
+}
+
+#[cfg(feature = "dlss")]
+impl RtHost {
+    pub(super) fn next_serial(&self) -> u64 {
+        self.serial + 1
+    }
+
+    pub(super) fn reconstruct(&self, observer: Option<engine_render_rt::ReconstructionObserver>) {
+        shared::lock(&self.shared).reconstruction = observer;
+    }
+}
+
 const SHADER: &str = include_str!("rt.wgsl");
 
 /// Feature names of the RT lighting tier (Prepass stage, disabled by

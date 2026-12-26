@@ -3,7 +3,7 @@
 //! composite the UI over every presentable image.
 
 use super::super_resolution::SuperResolveOptions;
-use super::upscale::dlss_stage::DlssStage;
+use super::upscale::dlss_stage::{CompositeDraw, DlssStage};
 use super::{
     GpuRenderer, PresentationOutput, RenderStats, UpscaleOwner, auto_temporal_framegen_reason,
     camera_matrix, framegen, scene3d, sprite,
@@ -48,6 +48,24 @@ impl GpuRenderer {
             .as_ref()
             .context("frame generation requires a Camera3D")?;
         let output = [viewport.width, viewport.height];
+        // A missed batch may complete after the real frame. Never reuse its
+        // resources or display its flags as part of a newer pair.
+        if let Some(fg) = self.framegen.stage.as_mut()
+            && fg.pending
+        {
+            match finish_pair(fg, self.framegen.budget.map(|_| std::time::Instant::now())) {
+                Ok(_) if fg.pending => {
+                    self.framegen
+                        .fallback(request, "previous DLSS-G batch still pending");
+                    return Ok(None);
+                }
+                Err(error) => {
+                    self.framegen.fallback(request, &error);
+                    return Ok(None);
+                }
+                Ok(_) => {}
+            }
+        }
         let (context, session_options) =
             match stage.ensure_context(&self.gpu.device, &self.gpu.queue, output) {
                 Ok(context) => context,
@@ -87,23 +105,20 @@ impl GpuRenderer {
             return Ok(None);
         };
 
-        view.reset = self
-            .pipeline()?
-            .committed_scene_reset(ViewId::MAIN)
-            .unwrap_or(view.reset);
+        view.reset = framegen::reset_pair(
+            view.reset,
+            self.pipeline()?.committed_scene_reset(ViewId::MAIN),
+        );
         if view.reset {
             view.previous_vp = view.current_vp;
         }
 
-        // NGX sees only the UI-free scene. Every presentable output receives
-        // the same late painter/filter pass after all evaluations finish.
-        // Generated frames between the previous and this real frame.
         let count = request.multiplier - 1;
         let jitter = framegen::generation_jitter(jitter, render);
-        let generation = generation_frame(camera, &view, jitter, count);
-        #[allow(clippy::expect_used)] // Invariant: the caller ensured the generator.
-        let fg = self.framegen.stage.as_mut().expect("generator");
-        let (presentable, failure) = evaluate_generation(fg, generation);
+        let mut generation = generation_frame(camera, &view, jitter, count);
+        generation.hdr = self.hdr_frame;
+        let (presentable, failure) =
+            self.interpolate(stage, frame, world, generation, &mut stats)?;
         let (success, ui_stats) = self.present_generation_source(
             frame,
             world,
@@ -125,6 +140,60 @@ impl GpuRenderer {
         self.framegen.presentable = presentable;
         self.framegen.active(request, maximum);
         Ok(Some(stats))
+    }
+
+    /// Queue the UI-free batch, then composite the retained real image while
+    /// the GPU works. Only confirmed slots reach the generated overlay pass.
+    fn interpolate(
+        &mut self,
+        stage: &mut DlssStage,
+        frame: &SceneRenderFrame,
+        world: Option<&World>,
+        generation: engine_dlss::GenerationFrame,
+        stats: &mut RenderStats,
+    ) -> Result<(Vec<usize>, Option<String>)> {
+        let fg = self.framegen.stage.as_mut().context("missing generator")?;
+        // Keep four display peaks of headroom for the final highlight rolloff.
+        // The real frame always uses the original, unscaled HUD-less image.
+        let range = self.hdr.as_ref().map(|hdr| 4.0 * hdr.settings.headroom());
+        if let Some(range) = range {
+            scale_hdr(&self.gpu, stage, fg, None, range);
+        }
+        let submitted = submit_pair(fg, generation);
+        let start = std::time::Instant::now();
+        self.framegen.submitted = Some(start);
+        let deadline = self.framegen.budget.map(|budget| start + budget);
+        let size = fg.output;
+        let target = OutputTarget {
+            view: fg.backbuffer.view.clone(),
+            format: fg.view_format,
+            size,
+            viewport: Viewport::full(size),
+        };
+        let source = fg.hudless.view.clone();
+        let real = PresentationOutput {
+            source: PresentationInput {
+                view: &source,
+                size,
+            },
+            target: &target,
+        };
+        sprite::add_stats(stats, self.composite_presentations(frame, &[real], world)?);
+        let fg = self.framegen.stage.as_mut().context("missing generator")?;
+        match submitted.and_then(|()| finish_pair(fg, deadline)) {
+            Ok(slots) => {
+                if let Some(range) = range {
+                    for &slot in &slots {
+                        scale_hdr(&self.gpu, stage, fg, Some(slot), range);
+                    }
+                }
+                Ok((slots, None))
+            }
+            Err(error) => {
+                fg.poisoned = true;
+                Ok((Vec::new(), Some(error)))
+            }
+        }
     }
 
     /// Whether Super Resolution runs for the generated path's real frame; a
@@ -176,7 +245,8 @@ impl GpuRenderer {
             return Some(false);
         }
         self.framegen.stage = None;
-        match framegen::stage::FgStage::new(context, session_options, output, render) {
+        let hdr = self.hdr_frame;
+        match framegen::stage::FgStage::new(context, session_options, output, render, hdr) {
             Ok(fg) => {
                 self.framegen.stage = Some(fg);
                 Some(true)
@@ -247,7 +317,7 @@ impl GpuRenderer {
         let fg = self.framegen.stage.as_ref().expect("generator");
         let hudless = OutputTarget {
             view: fg.hudless.view.clone(),
-            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            format: fg.view_format,
             size: output,
             viewport: Viewport::full(output),
         };
@@ -373,8 +443,7 @@ impl GpuRenderer {
         }
     }
 
-    /// Composite the UI over the real frame (into the backbuffer) and every
-    /// presentable generated frame, recording the evaluation's outcome.
+    /// Composite the UI over each confirmed frame and record the outcome.
     fn present_generation_source(
         &mut self,
         frame: &SceneRenderFrame,
@@ -387,14 +456,16 @@ impl GpuRenderer {
         let output = sizes.0;
         #[allow(clippy::expect_used)] // Invariant: the caller ensured the generator.
         let fg = self.framegen.stage.as_ref().expect("generator");
-        let sources: Vec<wgpu::TextureView> = std::iter::once(fg.hudless.view.clone())
-            .chain(presentable.iter().map(|&i| fg.generated[i].view.clone()))
+        let sources: Vec<_> = presentable
+            .iter()
+            .map(|&i| fg.generated[i].view.clone())
             .collect();
-        let destinations: Vec<OutputTarget> = std::iter::once(fg.backbuffer.view.clone())
-            .chain(presentable.iter().map(|&i| fg.generated[i].view.clone()))
+        let destinations: Vec<OutputTarget> = sources
+            .iter()
+            .cloned()
             .map(|view| OutputTarget {
                 view,
-                format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                format: fg.view_format,
                 size: output,
                 viewport: Viewport::full(output),
             })
@@ -436,50 +507,108 @@ fn generation_frame(
         depth_inverted: false,
         camera_motion_included: true,
         hdr: false,
+        not_rendering_game_frames: false,
         orthographic: matches!(camera.camera.projection, Projection3D::Orthographic { .. }),
         interpolation: engine_dlss::Interpolation { index: 1, count },
     }
 }
 
-/// Evaluate every generated frame of `template.interpolation.count`, resetting
-/// NGX history at most on the first. Returns the presentable slots and the
-/// failure, if any; a failure poisons the generator and drops every slot.
-#[allow(unreachable_code, unused_variables)] // uninhabited without the SDK
-fn evaluate_generation(
+/// Keep the FP16 signal linear but normalized across the NGX boundary.
+/// Before submission the backbuffer is scratch. Once real composition has
+/// been queued, the HUD-less target can be reused for each generated slot.
+fn scale_hdr(
+    gpu: &GpuContext,
+    stage: &mut DlssStage,
+    fg: &framegen::stage::FgStage,
+    slot: Option<usize>,
+    range: f32,
+) {
+    let (scene, target, gain) = match slot {
+        None => (&fg.hudless, &fg.backbuffer, range.recip()),
+        Some(i) => (&fg.generated[i], &fg.hudless, range),
+    };
+    let mut encoder = gpu.device.create_command_encoder(&Default::default());
+    stage.encode_composite(
+        &gpu.device,
+        &gpu.queue,
+        &mut encoder,
+        &CompositeDraw {
+            scene: &scene.view,
+            target: &target.view,
+            format: fg.view_format,
+            viewport: [0, 0, fg.output[0], fg.output[1]],
+            gain,
+        },
+    );
+    if slot.is_some() {
+        encoder.copy_texture_to_texture(
+            target.texture.as_image_copy(),
+            scene.texture.as_image_copy(),
+            scene.texture.size(),
+        );
+    }
+    gpu.queue.submit([encoder.finish()]);
+}
+
+/// Stage the same real frame once for all interpolation indices.
+fn submit_pair(
     fg: &mut framegen::stage::FgStage,
-    template: engine_dlss::GenerationFrame,
-) -> (Vec<usize>, Option<String>) {
-    let count = template.interpolation.count;
-    let mut presentable = Vec::new();
-    let mut failure = None;
-    for index in 1..=count {
-        let inputs = engine_dlss::GenerationInputs {
-            backbuffer: &fg.hudless.texture,
-            hudless: None,
-            depth: &fg.depth.0,
-            motion: &fg.motion.0,
-        };
-        let generation = engine_dlss::GenerationFrame {
-            reset: template.reset && index == 1,
-            interpolation: engine_dlss::Interpolation { index, count },
-            ..template
-        };
-        match fg.generator.evaluate(
-            &inputs,
-            &generation,
-            &fg.generated[index as usize - 1].texture,
-        ) {
-            Ok(engine_dlss::Generated::Presentable) => presentable.push(index as usize - 1),
-            Ok(_) => {}
-            Err(error) => {
-                failure = Some(format!("DLSS Frame Generation evaluation failed: {error}"));
-                break;
+    frame: engine_dlss::GenerationFrame,
+) -> Result<(), String> {
+    let inputs = engine_dlss::GenerationInputs {
+        backbuffer: if frame.hdr {
+            &fg.backbuffer.texture
+        } else {
+            &fg.hudless.texture
+        },
+        hudless: None,
+        ui_alpha: None,
+        output_real: None,
+        depth: &fg.depth.0,
+        motion: &fg.motion.0,
+    };
+    let outputs: Vec<_> = fg
+        .generated
+        .iter()
+        .take(frame.interpolation.count as usize)
+        .map(|color| &color.texture)
+        .collect();
+    fg.generator
+        .submit_pair(&inputs, &frame, &outputs)
+        .map_err(|error| format!("DLSS Frame Generation evaluation failed: {error}"))?;
+    fg.pending = true;
+    Ok(())
+}
+
+fn finish_pair(
+    fg: &mut framegen::stage::FgStage,
+    deadline: Option<std::time::Instant>,
+) -> Result<Vec<usize>, String> {
+    let result = if let Some(end) = deadline {
+        loop {
+            match fg.generator.poll_pair() {
+                Ok(None) => {
+                    let left = end.saturating_duration_since(std::time::Instant::now());
+                    if left.is_zero() {
+                        return Ok(Vec::new());
+                    }
+                    std::thread::sleep(left.min(std::time::Duration::from_micros(200)));
+                }
+                Ok(Some(flags)) => break Ok(flags),
+                Err(error) => break Err(error),
             }
         }
-    }
-    if failure.is_some() {
+    } else {
+        fg.generator.wait_pair()
+    };
+    fg.pending = false;
+    let flags = result.map_err(|error| {
         fg.poisoned = true;
-        presentable.clear();
-    }
-    (presentable, failure)
+        format!("DLSS Frame Generation completion failed: {error}")
+    })?;
+    Ok(flags
+        .into_iter()
+        .enumerate()
+        .filter_map(|(slot, flag)| (flag == engine_dlss::Generated::Presentable).then_some(slot))
+        .collect())
 }

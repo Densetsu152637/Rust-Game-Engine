@@ -1,5 +1,5 @@
 //! DLSS capabilities are separate features, never inferred from a marketing version.
-//! The optional native adapter performs NGX super resolution and frame generation
+//! The optional native adapter performs NGX super resolution, ray reconstruction and frame generation
 //! (generation only; presenting generated frames is the renderer's job, see
 //! docs/dlss.md). Ordinary builds need no
 //! NVIDIA SDK and must continue using their normal render path.
@@ -24,7 +24,7 @@ pub enum Feature {
     SuperResolution,
     /// Generation of frames between two rendered frames (DLSS-G).
     FrameGeneration,
-    /// Ray-traced lighting reconstruction; no adapter yet.
+    /// Ray-traced lighting reconstruction with the Vulkan DLSSD adapter.
     RayReconstruction,
     /// Neural rendering; no public SDK ABI.
     NeuralRendering,
@@ -94,7 +94,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 /// ```
 /// use engine_dlss::{Error, Feature, build_support};
 ///
-/// let support = build_support(Feature::RayReconstruction);
+/// let support = build_support(Feature::NeuralRendering);
 /// assert!(matches!(support, Err(Error::Unavailable(_))));
 /// ```
 pub fn build_support(feature: Feature) -> Result<()> {
@@ -103,7 +103,8 @@ pub fn build_support(feature: Feature) -> Result<()> {
         Feature::SuperResolution => Err(Error::Unavailable("NGX Vulkan adapter not built; enable ngx-vulkan with NGX_SDK_DIR and VULKAN_HEADERS_DIR on Windows/Linux".into())),
         Feature::FrameGeneration if cfg!(ngx_available) => Ok(()),
         Feature::FrameGeneration => Err(Error::Unavailable("NGX DLSS Frame Generation adapter not built; enable ngx-vulkan with NGX_SDK_DIR and VULKAN_HEADERS_DIR on Windows/Linux. Generated frames still need the renderer's presentation integration".into())),
-        Feature::RayReconstruction => Err(Error::Unavailable("ray reconstruction requires ray-traced lighting inputs and a separate NGX integration".into())),
+        Feature::RayReconstruction if cfg!(ngx_available) => Ok(()),
+        Feature::RayReconstruction => Err(Error::Unavailable("Ray Reconstruction adapter not built; enable ngx-vulkan with NGX_SDK_DIR and VULKAN_HEADERS_DIR on Windows/Linux".into())),
         Feature::NeuralRendering => Err(Error::Unavailable("DLSS 5 neural rendering has no ABI in the inspected public SDK v310.9.16; NVIDIA developer SDK/runtime/model access is required".into())),
     }
 }
@@ -178,7 +179,7 @@ pub fn is_project_id(id: &str) -> bool {
 }
 
 /// Runtime and log paths must be explicit absolute directories. The runtime
-/// directory must contain the official NVIDIA DLSS SR plugin.
+/// directory must contain the official NVIDIA plugins for the requested features.
 #[derive(Clone, Debug)]
 pub struct SessionOptions {
     /// GUID-shaped NGX project ID, see [`is_project_id`].
@@ -192,7 +193,7 @@ pub struct SessionOptions {
     /// Quality mode, which decides the render size.
     pub quality: Quality,
 }
-/// What a live SR session reports about itself.
+/// What a live SR or RR session reports about itself.
 #[derive(Clone, Debug)]
 pub struct Status {
     /// Vulkan physical device name.
@@ -214,6 +215,9 @@ pub struct Status {
 }
 
 mod framegen;
+mod reconstruction;
+#[cfg(any(ngx_available, test))]
+mod runtime;
 #[cfg(ngx_available)]
 pub use framegen::FrameGenerator;
 #[cfg(feature = "ngx-vulkan")]
@@ -222,6 +226,9 @@ pub use framegen::{
     Camera, ColorFormat, FrameGenerationOptions, FrameGenerationStatus, Generated, GenerationFrame,
     Interpolation,
 };
+#[cfg(feature = "ngx-vulkan")]
+pub use reconstruction::RayReconstruction;
+pub use reconstruction::ReconstructionFrame;
 #[cfg(all(feature = "ngx-vulkan", not(ngx_available)))]
 pub use unavailable::FrameGenerator;
 
@@ -239,9 +246,11 @@ mod tests {
     use super::*;
     #[test]
     fn version_does_not_enable_unimplemented_features() {
-        for feature in [Feature::RayReconstruction, Feature::NeuralRendering] {
-            assert!(build_support(feature).is_err());
-        }
+        assert!(build_support(Feature::NeuralRendering).is_err());
+        assert_eq!(
+            build_support(Feature::RayReconstruction).is_ok(),
+            cfg!(ngx_available)
+        );
     }
     #[test]
     fn project_ids_must_be_guid_shaped() {

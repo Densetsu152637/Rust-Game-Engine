@@ -277,8 +277,8 @@ impl GpuRenderer {
         self.pipeline()?;
         let mut view = view;
         // Every 3D path of an HDR frame (native, temporal, DLSS) writes
-        // display-linear colour for the HDR output pass; XR eyes and frame
-        // generation inputs are drawn outside `hdr_frame`.
+        // display-linear colour, including FG scene inputs. XR eyes
+        // are drawn outside `hdr_frame`.
         view.linear_output = self.hdr_frame;
         let post_status = self.post_host.prepare(frame, &mut view)?;
         post_effects::prepare(
