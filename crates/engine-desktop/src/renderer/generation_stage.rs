@@ -55,7 +55,8 @@ impl GpuRenderer {
         {
             match finish_pair(fg, self.framegen.budget.map(|_| std::time::Instant::now())) {
                 Ok(_) if fg.pending => {
-                    self.framegen.fallback(request, "previous DLSS-G batch still pending");
+                    self.framegen
+                        .fallback(request, "previous DLSS-G batch still pending");
                     return Ok(None);
                 }
                 Err(error) => {
@@ -104,10 +105,10 @@ impl GpuRenderer {
             return Ok(None);
         };
 
-        view.reset = self
-            .pipeline()?
-            .committed_scene_reset(ViewId::MAIN)
-            .unwrap_or(view.reset);
+        view.reset = framegen::reset_pair(
+            view.reset,
+            self.pipeline()?.committed_scene_reset(ViewId::MAIN),
+        );
         if view.reset {
             view.previous_vp = view.current_vp;
         }

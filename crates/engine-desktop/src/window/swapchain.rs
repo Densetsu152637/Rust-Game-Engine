@@ -172,12 +172,12 @@ impl Swapchain {
             renderer.reset_temporal_history();
             return Ok(None);
         }
-        let slots = frame
+        let request = frame
             .camera3d
             .as_ref()
-            .map_or(1, |camera| {
-                camera.camera.frame_generation.multiplier.clamp(1, 4)
-            });
+            .map(|camera| camera.camera.frame_generation)
+            .unwrap_or_default();
+        let slots = request.multiplier.clamp(1, 4);
         let surface = (
             self.config.width,
             self.config.height,
@@ -199,11 +199,17 @@ impl Swapchain {
                 if self.pacer.expired(Instant::now(), start, slot) {
                     continue;
                 }
-                if !self.present_with(renderer, owner, |renderer, view| {
+                let expires = self.pacer.expires_at(start, slot);
+                let result = self.present_with(renderer, owner, Some(expires), |renderer, view| {
                     renderer.present_generated(index, view)
-                })? {
-                    renderer.reset_temporal_history();
-                    break;
+                })?;
+                match result {
+                    Attempt::Expired => continue,
+                    Attempt::Missed => {
+                        renderer.reset_temporal_history();
+                        break;
+                    }
+                    Attempt::Presented => {}
                 }
                 self.pacer.presented(Instant::now());
                 renderer.note_generated_presented(1);
@@ -212,9 +218,9 @@ impl Swapchain {
             // Always retain one real present, even after an acquire missed.
             let real_slot = if shown { slots as usize - 1 } else { 0 };
             sleep_until(self.pacer.deadline(start, real_slot));
-            let real = self.present_with(renderer, owner, |renderer, view| {
+            let real = self.present_with(renderer, owner, None, |renderer, view| {
                 renderer.present_real(view)
-            })?;
+            })? == Attempt::Presented;
             if real {
                 self.pacer.presented(Instant::now());
             } else {
@@ -223,7 +229,7 @@ impl Swapchain {
             }
             return Ok(real.then_some(stats));
         }
-        self.pacer.reset();
+        sleep_until(self.pacer.fallback_deadline(Instant::now(), request));
         let mut stats = None;
         // The timer leaves `self` while `present_with` borrows it. Generated frames
         // are drawn before the first acquire, outside this span, and are not timed.
@@ -231,7 +237,7 @@ impl Swapchain {
             .timing
             .as_mut()
             .and_then(|timing| Some((timing.gpu.take()?, timing.frame())));
-        let result = self.present_with(renderer, owner, |renderer, view| {
+        let result = self.present_with(renderer, owner, None, |renderer, view| {
             if let Some((timer, index)) = &mut gpu_timer {
                 timer.begin(&renderer.gpu, *index);
             }
@@ -244,20 +250,23 @@ impl Swapchain {
         if let (Some(timing), Some((timer, _))) = (&mut self.timing, gpu_timer) {
             timing.gpu = Some(timer);
         }
-        result?;
+        if result? == Attempt::Presented {
+            self.pacer.presented(Instant::now());
+        }
         Ok(stats)
     }
 
-    /// Acquire a swapchain image, draw into it and present it. `false` when no
-    /// image could be acquired (timeout, occlusion, lost/outdated surface).
+    /// Acquire a swapchain image, discarding it if FIFO acquisition used the
+    /// remainder of this generated slot. Real images have no expiry.
     fn present_with(
         &mut self,
         renderer: &mut GpuRenderer,
         owner: &impl SurfaceOwner,
+        expires: Option<Instant>,
         draw: impl FnOnce(&mut GpuRenderer, &wgpu::TextureView) -> Result<()>,
-    ) -> Result<bool> {
+    ) -> Result<Attempt> {
         if self.lost {
-            return Ok(false);
+            return Ok(Attempt::Missed);
         }
         let acquiring = self.timing.is_some().then(Instant::now);
         let acquired = self.surface.get_current_texture();
@@ -268,7 +277,7 @@ impl Swapchain {
             wgpu::CurrentSurfaceTexture::Success(output) => (output, false),
             wgpu::CurrentSurfaceTexture::Suboptimal(output) => (output, true),
             wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => {
-                return Ok(false);
+                return Ok(Attempt::Missed);
             }
             wgpu::CurrentSurfaceTexture::Lost => {
                 renderer.gpu.check_errors().map_err(Error::external)?;
@@ -276,28 +285,50 @@ impl Swapchain {
                     Some(surface) => self.replace_surface(&renderer.gpu, surface)?,
                     None => self.lost = true,
                 }
-                return Ok(false);
+                return Ok(Attempt::Missed);
             }
             wgpu::CurrentSurfaceTexture::Outdated => {
                 self.surface.configure(&renderer.gpu.device, &self.config);
                 renderer.gpu.check_errors().map_err(Error::external)?;
-                return Ok(false);
+                return Ok(Attempt::Missed);
             }
             wgpu::CurrentSurfaceTexture::Validation => {
                 renderer.gpu.check_errors().map_err(Error::external)?;
                 bail!("validation failure acquiring swapchain image");
             }
         };
-        let view = output.texture.create_view(&Default::default());
-        draw(renderer, &view)?;
-        owner.pre_present();
-        renderer.gpu.queue.present(output);
+        let result = after_acquire(expires, Instant::now(), || {
+            let view = output.texture.create_view(&Default::default());
+            draw(renderer, &view)?;
+            owner.pre_present();
+            renderer.gpu.queue.present(output);
+            Ok(())
+        })?;
         if suboptimal {
             self.surface.configure(&renderer.gpu.device, &self.config);
         }
         renderer.gpu.check_errors().map_err(Error::external)?;
-        Ok(true)
+        Ok(result)
     }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Attempt {
+    Missed,
+    Expired,
+    Presented,
+}
+
+fn after_acquire(
+    expires: Option<Instant>,
+    acquired: Instant,
+    present: impl FnOnce() -> Result<()>,
+) -> Result<Attempt> {
+    if expires.is_some_and(|end| acquired >= end) {
+        return Ok(Attempt::Expired);
+    }
+    present()?;
+    Ok(Attempt::Presented)
 }
 
 /// Sleep until `deadline` (no-op when it passed): the simple pacing baseline.
@@ -305,5 +336,29 @@ fn sleep_until(deadline: Instant) {
     let now = Instant::now();
     if deadline > now {
         std::thread::sleep(deadline - now);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn delayed_successful_acquire_skips_the_generated_image_only() -> Result<()> {
+        let end = Instant::now();
+        let acquired = end + std::time::Duration::from_millis(1);
+        let mut shown = Vec::new();
+        let generated = after_acquire(Some(end), acquired, || {
+            shown.push("generated");
+            Ok(())
+        })?;
+        let real = after_acquire(None, acquired, || {
+            shown.push("real");
+            Ok(())
+        })?;
+        assert_eq!(generated, Attempt::Expired);
+        assert_eq!(real, Attempt::Presented);
+        assert_eq!(shown, ["real"]);
+        Ok(())
     }
 }

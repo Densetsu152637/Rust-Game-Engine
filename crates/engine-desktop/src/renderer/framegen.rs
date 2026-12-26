@@ -86,7 +86,24 @@ impl PresentPacer {
     }
 
     pub(crate) fn expired(&self, now: Instant, start: Instant, slot: usize) -> bool {
-        now >= start + self.spacing * (slot as u32 + 1)
+        now >= self.expires_at(start, slot)
+    }
+
+    pub(crate) fn expires_at(&self, start: Instant, slot: usize) -> Instant {
+        start + self.spacing * (slot as u32 + 1)
+    }
+
+    /// A pending pair still needs a rate-limited real present. Only switching
+    /// generation off ends the presentation sequence.
+    pub(crate) fn fallback_deadline(
+        &mut self,
+        now: Instant,
+        request: FrameGenerationSettings,
+    ) -> Instant {
+        if request.mode == engine_project::rendering3d::FrameGenerationMode::Off {
+            self.reset();
+        }
+        self.deadline(now, 0)
     }
 
     pub(crate) fn presented(&mut self, now: Instant) {
@@ -97,6 +114,12 @@ impl PresentPacer {
     pub fn reset(&mut self) {
         *self = Self::default();
     }
+}
+
+/// A committed SR source can invalidate FG history, but cannot restore
+/// history lost by skipping an interpolation pair.
+pub(super) fn reset_pair(requested: bool, source_reset: Option<bool>) -> bool {
+    requested || source_reset.unwrap_or_default()
 }
 
 /// Request key a sticky failure applies to (retried after it changes).
@@ -594,6 +617,40 @@ mod tests {
         assert_eq!(pacer.plan(now + ms(30), resized, 2, None), Duration::ZERO);
         assert_eq!(pacer.plan(now + ms(60), resized, 2, None), ms(15));
         assert_eq!(pacer.plan(now + ms(600), resized, 2, None), Duration::ZERO);
+    }
+
+    #[test]
+    fn rapid_fallback_frames_keep_the_output_floor() {
+        let mut pacer = PresentPacer::default();
+        let now = Instant::now();
+        let ms = Duration::from_millis;
+        let surface = (640, 480, wgpu::PresentMode::Immediate);
+        let limit = std::num::NonZeroU32::new(100);
+        pacer.plan(now, surface, 2, limit);
+        pacer.presented(now);
+        for offset in [0, 10] {
+            let next = now + ms(offset + 1);
+            pacer.plan(next, surface, 2, limit);
+            let real = pacer.fallback_deadline(next, fg(2));
+            assert_eq!(real, now + ms(offset + 10));
+            pacer.presented(real);
+        }
+    }
+
+    #[test]
+    fn continuous_sr_cannot_override_a_missed_pair_reset() {
+        let camera = CameraInstance3D {
+            camera: Camera3D::default(),
+            world: Mat4::IDENTITY.to_cols_array_2d(),
+        };
+        let mut state = FrameGeneration::new();
+        let now = Instant::now();
+        state.history.commit(&camera);
+        state.finish_frame(now);
+        assert!(!reset_pair(state.needs_reset(&camera, now), Some(false)));
+        state.fallback(fg(2), "previous DLSS-G batch still pending");
+        assert!(reset_pair(state.needs_reset(&camera, now), Some(false)));
+        assert!(reset_pair(false, Some(true)));
     }
 
     #[test]

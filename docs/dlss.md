@@ -443,14 +443,17 @@ reset and pacing evidence above remains evidence for the earlier integration.
 The swapchain owner (the render thread in pipelined runs) schedules slots
 against absolute deadlines. The real image receives its UI while the disable
 flags are pending. Only confirmed generated images get an overlay and a
-presentation slot. Missed slots are skipped. A late batch stays owned until
+presentation slot. Slots that expire during acquisition are discarded before
+drawing. A late batch stays owned until
 completion and cannot supply images for a later frame. The host still attempts
 the real image once, even when interpolation fails.
 
 Set `DlssConfig.frame_generation_fps` to a nonzero output rate before device
 creation to cap both generated and real presents. The default is uncapped.
 Time spent acquiring a FIFO image counts toward the next deadline. Each
-successful present also establishes the minimum interval to the next one.
+successful present also establishes the minimum interval to the next one,
+including real-only frames while a batch is pending. Skipping a pair restarts
+FG history even if Super Resolution continued through the gap.
 A surface size or mode change restarts the cadence. The cap does not change
 the simulation step. Use `..Default::default()` in existing config literals.
 
