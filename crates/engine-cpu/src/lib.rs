@@ -15,6 +15,7 @@ mod backend;
 mod baseline;
 mod detect;
 mod explicit;
+pub mod io;
 mod mode;
 mod os_thread;
 mod parking;

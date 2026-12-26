@@ -12,12 +12,23 @@ use crate::world::streaming::component::WorldPartition;
 use crate::world::streaming::status::clip;
 use crate::{EngineEvent, Error, Result, Scene};
 use bevy_ecs::prelude::*;
+use engine_cpu::io::{self, Priority};
 use engine_streaming::{CellId, CellState, Streamer, TickBudget};
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 const MAX_CELL_ENTITIES: usize = 65_536;
+
+// Charge the loader's hard source limit and overflow probe, even for stale manifests.
+pub(super) const READ_WINDOW: u64 = 16 * 1024 * 1024 + 1;
+
+fn blocking_read(root: PathBuf, file: String) -> std::result::Result<Scene, String> {
+    io::run(Priority::Urgent, READ_WINDOW, move || {
+        read_cell(&root, &file)
+    })
+    .map_err(|error| error.to_string())?
+}
 
 pub(super) fn read_cell(root: &Path, file: &str) -> std::result::Result<Scene, String> {
     crate::load_scene(root, Path::new(file)).map_err(|e| e.to_string())
@@ -31,7 +42,7 @@ pub(super) fn begin_load(
 ) {
     let job = if synchronous {
         let root = &world.resource::<ProjectResource>().0.root;
-        Job::inline(read_cell(root, &partition.cells[&id].file))
+        Job::inline(blocking_read(root.clone(), partition.cells[&id].file.clone()))
     } else {
         Job::default()
     };
@@ -61,6 +72,9 @@ pub(super) fn apply_ready(
     origin: [f64; 3],
     events: &mut Vec<EngineEvent>,
 ) {
+    // Transfer completed scenes into the streamer's bounded in-flight set.
+    // Holding disk credits behind a newly promoted pending cell can deadlock it.
+    partition.running.values_mut().for_each(Job::collect);
     let order = application_order(&partition.streamer, &partition.running);
     let limits = partition.streamer.limits();
     let mut budget = TickBudget::new(
@@ -263,7 +277,7 @@ pub(in crate::world::streaming) fn force_load(
     }
     let root = world.resource::<ProjectResource>().0.root.clone();
     let file = partition.cells[&id].file.clone();
-    let scene = read_cell(&root, &file);
+    let scene = blocking_read(root, file);
     let origin = origin_of(world);
     let result = complete(world, partition, id, scene, origin, &mut events);
     match result {

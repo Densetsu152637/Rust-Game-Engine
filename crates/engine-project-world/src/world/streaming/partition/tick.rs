@@ -44,7 +44,7 @@ pub(in crate::world::streaming) fn run(world: &mut World) {
                 &mut events,
             );
         }
-        dispatch(world, &mut rt);
+        dispatch(world, &mut rt, cameras.as_deref().unwrap_or_default());
         publish_status(world, &rt);
     });
     emit(world, events);

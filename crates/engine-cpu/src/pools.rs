@@ -124,3 +124,23 @@ fn build(name: &'static str, planned: &PoolPlan) -> TaskPool {
         })
         .build()
 }
+
+/// Never claim Bevy's global slot before the affinity plan is known. Once
+/// configured, new work uses its workers, even if bootstrap reads are draining.
+pub(crate) fn disk_pool() -> Option<&'static TaskPool> {
+    static BOOTSTRAP: OnceLock<Option<TaskPool>> = OnceLock::new();
+    if let Some(pool) = IoTaskPool::try_get() {
+        return Some(pool);
+    }
+    BOOTSTRAP
+        .get_or_init(|| {
+            std::panic::catch_unwind(|| {
+                TaskPoolBuilder::new()
+                    .num_threads(2)
+                    .thread_name("bootstrap disk".into())
+                    .build()
+            })
+            .ok()
+        })
+        .as_ref()
+}
