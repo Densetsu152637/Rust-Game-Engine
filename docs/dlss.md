@@ -16,7 +16,7 @@ success. Hosts retain their normal rendering path when setup fails.
 | --- | --- | --- |
 | Super Resolution / DLAA | Native NGX execution and desktop 3D renderer integration (`Camera3D.upscaler`), tested on Windows RTX 5080 | Jittered HDR color, clip depth, current-to-previous motion, temporal reset |
 | Frame Generation (2x and multi-frame) | Native NGX generation and desktop renderer/window integration (`Camera3D.frame_generation`, with or without SR), generation tested offscreen on Windows RTX 5080; deadline pacing needs human review | Backbuffer and HUD-less color, depth/motion, unjittered camera constants, reset, presentation pacing |
-| Ray Reconstruction | [Native Vulkan evaluation](dlss-rr.md) available, desktop integration pending | Noisy ray-traced lighting, diffuse/specular albedo, normals/roughness, depth/motion, camera matrices |
+| Ray Reconstruction | [Native Vulkan evaluation](dlss-rr.md) and [desktop integration](desktop-ray-reconstruction.md) via `DlssConfig.ray_reconstruction` (replaces SR, disables FG) | Noisy ray-traced lighting, diffuse/specular albedo, normals/roughness, depth/motion, camera matrices |
 | DLSS 5 neural rendering | Deferred by user: no SDK access | Requires NVIDIA's neural-rendering SDK/runtime/model access; do not infer its ABI |
 
 SDK support is not automatically engine support. In particular, the built-in

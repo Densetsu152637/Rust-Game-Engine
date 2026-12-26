@@ -33,6 +33,9 @@ pub struct DlssConfig {
     /// when the first frame requests neither, so callbacks can enable them
     /// later at runtime.
     pub prepare_device: bool,
+    /// Use Ray Reconstruction instead of Super Resolution on DLSS cameras.
+    /// Requires hardware RT lighting. Frame Generation is unavailable in this mode.
+    pub ray_reconstruction: bool,
     /// Optional cap on window presents per second during Frame Generation.
     /// Includes both generated and real frames. Unset follows the surface.
     pub frame_generation_fps: Option<std::num::NonZeroU32>,
@@ -44,6 +47,7 @@ impl Default for DlssConfig {
             runtime_dir: None,
             log_dir: None,
             prepare_device: false,
+            ray_reconstruction: false,
             frame_generation_fps: None,
         }
     }
@@ -102,6 +106,7 @@ pub(crate) struct DlssPaths {
     /// `None` when the device carries NGX's Frame Generation extensions;
     /// otherwise why frame generation cannot run on it.
     pub frame_generation: Option<String>,
+    pub ray_reconstruction: bool,
     pub sr_unavailable: Option<String>,
     pub frame_generation_fps: Option<std::num::NonZeroU32>,
 }
@@ -217,7 +222,8 @@ pub fn build_unavailable_reason() -> Option<String> {
 
 /// Create the host GPU. When `request` asks for any DLSS feature, a
 /// DLSS-capable Vulkan device is attempted first (with Frame Generation
-/// extensions when requested, else Super Resolution only); any failure (no
+/// extensions when requested, else Super Resolution only). Opting into
+/// Ray Reconstruction replaces both on a Super Resolution request. Any failure (no
 /// feature/SDK, non-Vulkan selection, non-NVIDIA adapter, missing runtime,
 /// unsupported extensions) creates the ordinary device instead and records the
 /// reason. An FG-only request does not require the SR runtime. `surface`, when given, must be usable by the chosen adapter.
@@ -241,6 +247,9 @@ pub async fn request_upscaler_gpu(
     }
     let reason = match try_dlss_device(&instance, surface, options, config, request).await {
         Ok(ready) => return ready_gpu(instance, ready, options),
+        Err(reason) if config.ray_reconstruction && request.super_resolution => {
+            format!("Ray Reconstruction unavailable: {reason}")
+        }
         Err(reason) => reason,
     };
     let gpu = GpuContext::request_with_options(instance, surface, options)
@@ -305,6 +314,7 @@ async fn try_dlss_device(
         ));
     }
     let paths = DlssPaths {
+        ray_reconstruction: config.ray_reconstruction && request.super_resolution,
         sr_unavailable: (!request.super_resolution)
             .then(|| "device prepared only for DLSS Frame Generation".into()),
         project_id: config.project_id.clone(),
@@ -357,6 +367,18 @@ fn prepare_features(
     request: DlssRequest,
 ) -> std::result::Result<Ready, String> {
     let name = adapter.get_info().name;
+    if paths.ray_reconstruction {
+        paths.frame_generation =
+            Some("Frame Generation is disabled on the Ray Reconstruction device".into());
+        let (device, queue) = engine_dlss::create_device_for_features(
+            &adapter,
+            descriptor,
+            session,
+            &[engine_dlss::Feature::RayReconstruction],
+        )
+        .map_err(|e| format!("DLSSD on {name}: {e}"))?;
+        return Ok((adapter, device, queue, paths));
+    }
     if request.frame_generation {
         use engine_dlss::Feature;
         let features: &[Feature] = if paths.sr_unavailable.is_some() {
