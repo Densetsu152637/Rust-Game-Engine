@@ -7,6 +7,7 @@ on:
     paths:
       - .github/workflows/extraction-profile.yml
       - scripts/ci/extraction-profile.sh
+      - crates/engine-project/benches/extraction.rs
 
 permissions:
   contents: read
@@ -19,7 +20,7 @@ jobs:
   compare:
     # Keep CPU and toolchain constant across all three measurements.
     runs-on: ubuntu-24.04
-    timeout-minutes: 165
+    timeout-minutes: 185
     env:
       CARGO_PROFILE_RELEASE_PANIC: unwind
       CARGO_PROFILE_RELEASE_LTO: "false"
@@ -43,6 +44,12 @@ jobs:
       - name: Fetch dependencies before timing builds
         timeout-minutes: 5
         run: cargo fetch --locked --target x86_64-unknown-linux-gnu
+      - name: Exercise all extraction cases before release builds
+        timeout-minutes: 20
+        env:
+          CARGO_INCREMENTAL: "0"
+          CARGO_PROFILE_TEST_DEBUG: "0"
+        run: cargo test -p engine-project --bench extraction --locked -- --test
       - name: Cargo release defaults
         timeout-minutes: 50
         run: bash scripts/ci/extraction-profile.sh
