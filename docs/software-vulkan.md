@@ -17,6 +17,13 @@ debug build, only a Vulkan probe requesting a VROOOM device enables wgpu's
 `ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER` flag. The test-only ray probe makes
 the same selection. This permits enumeration without claiming conformance.
 
+For both drivers, these headless tests bound wgpu's default device limits
+by the selected adapter's capabilities, including buffer alignment. This
+avoids requesting eight color attachments for a single-target sprite pass
+on VROOOM, which reports five. The ray test then requires wgpu's minimum
+acceleration structure limits. Explicit engine requirements and shader
+validation still apply. The logs include the requested limits.
+
 ## Reading the software-vulkan artifact
 
 Download the artifact within seven days. Each driver's directory includes

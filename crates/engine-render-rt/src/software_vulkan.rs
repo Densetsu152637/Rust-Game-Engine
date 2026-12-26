@@ -30,7 +30,11 @@ fn ray_query_readback() {
     let adapter = software_adapter(&expected);
     let feature = wgpu::Features::EXPERIMENTAL_RAY_QUERY;
     assert!(adapter.features().contains(feature));
-    let limits = wgpu::Limits::default().using_minimum_supported_acceleration_structure_values();
+    // Bound unrelated defaults first, then require the full ray-query minima.
+    let limits = wgpu::Limits::default()
+        .or_worse_values_from(&adapter.limits())
+        .using_minimum_supported_acceleration_structure_values();
+    eprintln!("Software ray query requested limits: {limits:?}");
     let descriptor = wgpu::DeviceDescriptor {
         required_features: feature,
         required_limits: limits,

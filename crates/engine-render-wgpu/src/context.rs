@@ -190,7 +190,21 @@ impl GpuContext {
         options: &WgpuOptions,
     ) -> Result<Self, GpuError> {
         let adapter = Self::request_adapter(&instance, surface, options).await?;
-        let composed = Self::compose_device(options, &adapter)?;
+        let mut composed = Self::compose_device(options, &adapter)?;
+        // Probe only the default headless path. Explicit feature and limit
+        // requests must always retain their normal validation and values.
+        if let Some(expected) = software_probe_name()
+            && surface.is_none()
+            && options.backends == WgpuBackends::Vulkan
+            && options.requirements.requests().is_empty()
+        {
+            let info = adapter.get_info();
+            assert_eq!(info.backend, wgpu::Backend::Vulkan);
+            assert_eq!(info.device_type, wgpu::DeviceType::Cpu);
+            assert_eq!(info.name, expected);
+            composed.limits = composed.limits.or_worse_values_from(&adapter.limits());
+            eprintln!("Software Vulkan requested limits: {:?}", composed.limits);
+        }
         let (device, queue) = adapter
             .request_device(&composed.descriptor("engine desktop device"))
             .await
@@ -463,15 +477,21 @@ fn effective_backends(backends: WgpuBackends) -> wgpu::Backends {
     }
 }
 
+fn software_probe_name() -> Option<String> {
+    if cfg!(debug_assertions) && option_env!("ENGINE_BUILD_VULKAN_PROBES") == Some("1") {
+        std::env::var("ENGINE_PARITY_DEVICE").ok()
+    } else {
+        None
+    }
+}
+
 fn new_instance(backends: wgpu::Backends, compiler: &Dx12ShaderCompiler) -> wgpu::Instance {
     let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
     descriptor.backends = backends;
     // The pinned VROOOM ICD reports conformance major zero. Only the hosted
     // comparison builds this opt-in, and only its VROOOM process requests it.
-    if cfg!(debug_assertions)
-        && option_env!("ENGINE_BUILD_VULKAN_PROBES") == Some("1")
-        && backends == wgpu::Backends::VULKAN
-        && std::env::var("ENGINE_PARITY_DEVICE").is_ok_and(|name| name.starts_with("VROOOM ("))
+    if backends == wgpu::Backends::VULKAN
+        && software_probe_name().is_some_and(|name| name.starts_with("VROOOM ("))
     {
         descriptor.flags |= wgpu::InstanceFlags::ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER;
         eprintln!("VROOOM probe enabled noncompliant Vulkan adapter enumeration");
