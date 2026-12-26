@@ -40,7 +40,8 @@ measure_pixels() {
             diff -qr "$output/1" "$ENGINE_PARITY_OUTPUT" || return 1
         fi
     done
-)
+    touch "$output/pixels-complete"
+}
 
 probe() {
     local output=$1 feature=$2 binary=$3 test_name=$4

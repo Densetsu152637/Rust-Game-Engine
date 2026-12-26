@@ -22,7 +22,9 @@ Check the failing step if setup stopped before those files were produced.
   text, depth test, disabled depth test, blending and reordered draws. The
   [parity test](../crates/engine-desktop/tests/backend_parity.rs) checks pixel
   values and resource handling. The script checks every PNG against run one,
-  records SHA-256 hashes, and the workflow compares both drivers' first runs.
+  records SHA-256 hashes, and marks five successful trials with `pixels-complete`.
+  When both markers exist the workflow compares both drivers' first runs,
+  even if a later feature probe failed. Probe failures still fail the job.
   A skip, missing image or mismatch fails the comparison.
 * **Cost** appears in each `pixels-*.log`. Compare the range across five
   processes, including adapter setup, readback and PNG encoding. Elapsed time
