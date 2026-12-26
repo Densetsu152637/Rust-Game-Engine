@@ -13,6 +13,7 @@
 //! billboards in `shade`.
 
 mod bindings;
+mod budget;
 mod collide;
 mod gpu;
 mod order;
@@ -24,6 +25,7 @@ mod upkeep;
 use crate::error::{Result, ensure};
 use glam::{Vec3, Vec4};
 
+pub use budget::ParticleBudget;
 pub(crate) use gpu::{ParticleShared, descriptor, install};
 pub use order::{depth_key, reference_order};
 use settings::MAX_SOFT_DISTANCE;
@@ -345,6 +347,12 @@ pub struct ParticleTickReport {
     /// [`ParticleEmitter::collision`] is missing from it, and passed through
     /// everything, when no drawn view provided a depth.
     pub depth_collisions: usize,
+    /// Simulation and origin-shift compute passes for this call.
+    pub compute_passes: usize,
+    /// Dispatches in those passes, including compaction.
+    pub dispatches: usize,
+    /// Queue submissions for this call, excluding view rendering.
+    pub submissions: usize,
 }
 
 /// Observable state of the simulation clock and pools.
@@ -388,6 +396,10 @@ pub struct ParticleViewReport {
     /// Bound of the billboard instances drawn: the sum of the drawn emitters'
     /// [`ParticleEmitterReport::high_water`]. The GPU draws the live ones.
     pub instances: u32,
+    /// Cosmetic draws omitted by this view's pixel budget.
+    pub skipped: usize,
+    /// Estimated billboard pixels drawn, including protected cues. Absent when disabled.
+    pub estimated_pixels: Option<u64>,
 }
 
 /// A blocking readback of one emitter, for tests and tools.
