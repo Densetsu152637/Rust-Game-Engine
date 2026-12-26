@@ -31,3 +31,29 @@ Unverified adapter test command
 ```sh
 cargo test --locked -p engine-physics-render --test gpu_physics_render moving_surface -- --ignored --test-threads=1
 ```
+
+## GPU comparison
+
+Run these unverified commands on a headless-capable adapter. Timestamp queries
+are optional. A device without `TIMESTAMP_QUERY` reports null GPU durations.
+
+```sh
+cargo run --locked --release -p engine-physics-render --example opt_fluid_surface
+cargo run --locked --release -p engine-physics-render --example opt_fluid_surface -- --full
+```
+
+The [replay protocol](timings.md) alternates the stock proxy with the same
+draw writing auxiliary images. The fixture uses seed 17, a fixed camera, a
+12, 40 or 72 particle square per side, and a moving droplet. Each sequence
+starts flat. Smoke uses three frames at 128 square and full uses 60 at
+1024 square. The comparison checks identical rendered RGBA digests.
+
+Pair each baseline frame with its candidate by index. Candidate `work` counts
+covered pixels using the normal alpha channel. Divide by the frame area for
+coverage. `gpu_ns` measures the fluid render pass only and `gpu_bytes` counts
+only auxiliary texture payload. `extraction_ns` includes fixture construction
+and inserting the extract. `encoding_ns` includes rendering and submission of
+the whole view. CPU totals include synchronized readbacks, with an additional
+mask read on the candidate, so use pass timestamps for the GPU comparison.
+No allocator instrumentation, resident memory sampling or physics stepping
+is performed. No speedup or hardware result has been established.

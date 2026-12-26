@@ -55,6 +55,20 @@ fn moving_surface_respects_depth_and_clears_dry_pixels() -> Result<()> {
         .chain([near])
         .collect();
     scene.set_extract(fluid_extract(pool, 0.25));
+    let mut other = view();
+    other.id = ViewId(2);
+    let target = offscreen(&scene.gpu);
+    scene.pipeline.render_view(
+        &SceneFrame {
+            view: &other,
+            meshes: &[],
+            lights: &LightList::default(),
+            world: Some(&scene.world),
+        },
+        &target.target,
+        &mut NoHost,
+    )?;
+    assert!(capture.0.lock().unwrap().is_none());
     let wall = occluder(&scene.gpu, [-1.0, -0.5], [-0.2, 0.5], -1.0);
     scene.render(&[wall], &LightList::default())?;
     let [depth, thickness, normal] = capture.read(&scene.gpu);
