@@ -1606,6 +1606,7 @@ dependencies = [
  "bytemuck",
  "engine-audio",
  "engine-bvh",
+ "engine-replay",
  "serde",
  "serde_json",
 ]
@@ -1616,6 +1617,8 @@ version = "0.1.0"
 dependencies = [
  "bytemuck",
  "engine-acoustics",
+ "engine-audio",
+ "engine-replay",
  "naga",
  "pollster 0.4.0",
  "wgpu",
@@ -1678,9 +1681,12 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "bevy_ecs",
+ "bevy_tasks",
  "engine-ecs",
  "engine-log",
+ "engine-replay",
  "serde",
+ "serde_json",
  "thiserror 2.0.21",
  "tracing",
 ]
@@ -1936,8 +1942,10 @@ dependencies = [
 name = "engine-navigation"
 version = "0.1.0"
 dependencies = [
+ "engine-replay",
  "glam 0.34.1",
  "serde",
+ "serde_json",
  "thiserror 2.0.21",
 ]
 
@@ -2272,6 +2280,7 @@ dependencies = [
  "engine-render",
  "engine-render-hiz",
  "engine-render-wgpu",
+ "engine-replay",
  "glam 0.34.1",
  "naga",
  "pollster 0.4.0",

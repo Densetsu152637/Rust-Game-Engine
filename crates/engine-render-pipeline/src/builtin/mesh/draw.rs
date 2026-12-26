@@ -236,14 +236,14 @@ impl MeshRenderer {
         self.draw_batches(pass, view, state, &state.transparent, true)
     }
 
-    /// Depth-only casters into atlas layer `shadow` (the shadow list index).
+    /// Depth-only casters into one atlas tile.
     pub fn draw_shadow(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
         view: &wgpu::BindGroup,
         state: &MeshViewState,
-        shadow: u32,
-        alignment: u32,
+        offset: u32,
+        visible: Option<impl Fn(u32) -> bool>,
     ) -> DrawStats {
         let mut stats = DrawStats::default();
         let Some((_, _, instances)) = &state.instances else {
@@ -251,19 +251,28 @@ impl MeshRenderer {
         };
         pass.set_pipeline(&self.shadow);
         pass.set_bind_group(0, view, &[]);
-        pass.set_bind_group(1, &self.shadow_index.1, &[shadow * alignment]);
+        pass.set_bind_group(1, &self.shadow_index.1, &[offset]);
         pass.set_bind_group(3, instances, &[]);
         if let Some(shadows) = &state.shadow_base {
             for (mesh, index) in shadows {
+                if visible.as_ref().is_some_and(|keep| !keep(*index)) {
+                    continue;
+                }
                 mesh.draw(pass, *index..*index + 1);
                 stats.draw_calls += 1;
                 stats.instances += 1;
             }
         } else {
             for batch in state.opaque.iter().filter(|b| b.casts) {
-                batch.mesh.draw(pass, batch.instances.clone());
-                stats.draw_calls += 1;
-                stats.instances += batch.instances.len();
+                let mut draw = |range: std::ops::Range<u32>| {
+                    stats.draw_calls += 1;
+                    stats.instances += range.len();
+                    batch.mesh.draw(pass, range);
+                };
+                match &visible {
+                    Some(keep) => visible_runs(batch.instances.clone(), keep, draw),
+                    None => draw(batch.instances.clone()),
+                }
             }
         }
         stats
@@ -291,4 +300,33 @@ impl MeshRenderer {
         }
         stats
     }
+}
+
+// Keep instance offsets stable without compacting or uploading another buffer.
+fn visible_runs(
+    range: std::ops::Range<u32>,
+    keep: impl Fn(u32) -> bool,
+    mut draw: impl FnMut(std::ops::Range<u32>),
+) {
+    let mut start = range.start;
+    let end = range.end;
+    for index in range {
+        if !keep(index) {
+            if start < index {
+                draw(start..index);
+            }
+            start = index + 1;
+        }
+    }
+    if start < end {
+        draw(start..end);
+    }
+}
+
+#[test]
+fn shadow_runs_keep_original_instance_indices_and_holes() {
+    let mut runs = Vec::new();
+    visible_runs(4..12, |i| !matches!(i, 4 | 7 | 8 | 10), |r| runs.push(r));
+    assert_eq!(runs, [5..7, 9..10, 11..12]);
+    visible_runs(0..8, |_| false, |_| panic!("no survivors"));
 }

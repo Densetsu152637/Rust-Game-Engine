@@ -335,6 +335,9 @@ fn start_runtime(
     let audio = if options.headless {
         AudioEngine::offline(AudioConfig::default())?
     } else {
+        let world = runtime.app_mut().world_mut();
+        world.init_resource::<crate::Controllers>();
+        world.init_resource::<crate::OutputSelection>();
         AudioEngine::device(AudioConfig::default())?
     };
     runtime.set_audio(audio.control())?;

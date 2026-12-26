@@ -9,6 +9,7 @@ description = "Native app lifecycle, stages, time and run control for the engine
 
 [dependencies]
 bevy_ecs.workspace = true
+bevy_tasks.workspace = true
 engine-ecs.workspace = true
 tracing.workspace = true
 serde = { version = "1", features = ["derive"] }
@@ -16,7 +17,13 @@ serde = { version = "1", features = ["derive"] }
 [dev-dependencies]
 anyhow.workspace = true
 engine-log.workspace = true
+engine-replay.workspace = true
+serde_json = "1"
 thiserror.workspace = true
+
+[[example]]
+name = "opt_swarm_simulation"
+test = true
 
 [lints]
 workspace = true

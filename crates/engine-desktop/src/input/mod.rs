@@ -15,6 +15,7 @@ mod latch;
 mod text;
 mod window;
 
+pub use gamepad::Controllers;
 pub(crate) use gamepad::Gamepads;
 pub use keyboard::key_token;
 pub(crate) use latch::{PressLatch, sample_tick};

@@ -342,6 +342,7 @@ impl AcousticWorldBuilder {
             .collect();
 
         let mut world = AcousticWorld {
+            snapshot: super::next_snapshot(),
             revision: self
                 .revision
                 .unwrap_or_else(|| NEXT_REVISION.fetch_add(1, Ordering::Relaxed)),

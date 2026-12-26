@@ -181,9 +181,11 @@ impl DesktopRunner {
             // and no later error may replace the first.
             return Ok(());
         }
-        if let Some(error) = self.audio.device_error() {
-            return Err(error.into());
-        }
+        self.runtime
+            .app_mut()
+            .world_mut()
+            .get_resource_or_init::<crate::OutputSelection>()
+            .service(&mut self.audio)?;
         if stop_requested(&self.runtime, &self.options) || self.ticks >= self.options.ticks {
             event_loop.exit();
             return Ok(());
@@ -280,6 +282,19 @@ impl DesktopRunner {
     /// one, and whether the temporal history must be discarded before it is drawn. `None`
     /// before the first tick was recorded.
     fn compose_scene(&mut self, alpha: f64) -> Result<Option<(SceneRenderFrame, bool)>> {
+        let revision = self.runtime.scene_revision();
+        let world = self.runtime.app_mut().world_mut();
+        let requested = world
+            .get_resource_mut::<UpscalerControl>()
+            .is_some_and(|mut control| std::mem::take(&mut control.reset_history))
+            | world
+                .get_resource_mut::<FrameGenerationControl>()
+                .is_some_and(|mut control| std::mem::take(&mut control.reset_history));
+        let cut = requested || revision != self.scene_revision;
+        self.scene_revision = revision;
+        if cut {
+            self.history.reset_motion();
+        }
         let Some(frame) = self.history.frame_at(alpha) else {
             return Ok(None);
         };
@@ -294,26 +309,27 @@ impl DesktopRunner {
             overlay.draws.retain(|draw| !meshes.contains(&draw.id));
         }
         scene.sprites = overlay;
-        let revision = self.runtime.scene_revision();
-        let world = self.runtime.app_mut().world_mut();
-        let requested = world
-            .get_resource_mut::<UpscalerControl>()
-            .is_some_and(|mut control| std::mem::take(&mut control.reset_history))
-            | world
-                .get_resource_mut::<FrameGenerationControl>()
-                .is_some_and(|mut control| std::mem::take(&mut control.reset_history));
-        let cut = requested || revision != self.scene_revision;
-        self.scene_revision = revision;
+        let render_world = if let Some(Host::Pipelined(host)) = &mut self.surface
+            && let Some(job) = &mut host.job
+        {
+            job.render_world_mut()
+        } else {
+            self.runtime.app_mut().render_world_mut()
+        };
+        self.history.present(&mut scene, alpha, render_world);
         Ok(Some((scene, cut)))
     }
 
-    /// Extract the frame for the tick just run into the presentation history. The history
-    /// keeps only the sprite layer, so only that layer is extracted; the full scene frame
-    /// (3D draws, lights, post-processing) is built once per presented frame.
+    /// Record sprite draws and any opted-in translation tracks. The runner
+    /// extracts meshes, lights and post-processing once per presented frame.
     fn record_frame(&mut self) -> Result<()> {
         let started = self.timing.clock();
         let frame = self.runtime.extract_scene_sprites()?;
-        self.history.push(frame, self.runtime.scene_revision());
+        self.history.record(
+            frame,
+            self.runtime.scene_revision(),
+            self.runtime.app().world(),
+        )?;
         self.timing.extracted(started);
         Ok(())
     }
@@ -334,7 +350,9 @@ impl DesktopRunner {
     /// Everything before the runtime's tick: the input it reads and the host services.
     fn prepare_tick(&mut self, width: u32, height: u32) -> Result<(CameraView, ActionFrame)> {
         if let Some(gamepads) = &mut self.gamepads {
-            gamepads.sample(&mut self.raw);
+            let world = self.runtime.app_mut().world_mut();
+            let mut controllers = world.get_resource_or_init::<crate::Controllers>();
+            gamepads.sample(&mut self.raw, &mut controllers);
         }
         let camera = CameraView::new(&self.runtime.extract_camera(), width, height)?;
         self.raw.pointer = camera.logical_pointer(self.pointer.position);

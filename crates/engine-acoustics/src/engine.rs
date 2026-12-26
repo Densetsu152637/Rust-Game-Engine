@@ -6,7 +6,7 @@
 use crate::diffraction::{DiffractionSettings, diffract_direct};
 use crate::direct::{ListenerFrame, direct_path};
 use crate::fit::validate_histogram;
-use crate::image_source::{ImageSourceSettings, image_sources};
+use crate::image_source::{ImageSourceSettings, ReflectionCache, image_sources};
 use crate::rng::job_seed;
 use crate::trace_cpu::CPU_MAX_RAYS;
 use crate::{
@@ -30,6 +30,7 @@ fn trace_source(
     listener: &ListenerFrame,
     src: &crate::SourceRequest,
     s: &crate::PropagationSettings,
+    cache: Option<&mut ReflectionCache>,
 ) -> SourceResult {
     let mut direct = direct_path(
         world,
@@ -61,10 +62,11 @@ fn trace_source(
             speed_of_sound: s.speed_of_sound,
             air_np_per_m: s.air_np_per_m,
         };
-        image_sources(world, src.position, listener, &er)
-            .into_iter()
-            .map(|p| p.path)
-            .collect()
+        let paths = match cache {
+            Some(cache) => cache.search(world, src.position, listener, &er),
+            None => image_sources(world, src.position, listener, &er),
+        };
+        paths.into_iter().map(|p| p.path).collect()
     } else {
         Vec::new()
     };
@@ -134,6 +136,7 @@ pub(crate) enum Clock {
 }
 
 pub(crate) struct Engine {
+    pub reflection_caches: Vec<ReflectionCache>,
     slots: Vec<Slot>,
     active: Option<usize>,
     preference: BackendPreference,
@@ -178,6 +181,7 @@ impl Engine {
             })
             .collect();
         let mut engine = Self {
+            reflection_caches: Vec::new(),
             slots,
             active: None,
             preference,
@@ -472,7 +476,11 @@ impl Engine {
         ranked.sort_unstable();
         let mut sources: Vec<SourceResult> = ranked
             .iter()
-            .map(|&i| trace_source(world, &listener, &request.sources[i], &s))
+            .enumerate()
+            .map(|(slot, &i)| {
+                let cache = self.reflection_caches.get_mut(slot);
+                trace_source(world, &listener, &request.sources[i], &s, cache)
+            })
             .collect();
         let world_revision = world.revision();
 
