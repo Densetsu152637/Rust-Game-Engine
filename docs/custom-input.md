@@ -57,6 +57,21 @@ Build a connected sample with `DeviceSample::connected()` and
 while hardware is absent. The registration and mapping remain available for
 reconnection. `unregister(id)` permanently removes the source and its mappings.
 
+## Picking in the 3D viewport
+
+Use `ActionFrame.pointer` for logical 2D coordinates. For a 3D picking ray,
+use `ActionFrame.pointer_3d`. The desktop runner samples it every tick, including
+after a resize. Its `position` is measured in physical pixels from the top left
+of the viewport, with Y increasing downwards. Its `size` is the output width
+and height in the same units, independent of internal render resolution.
+
+For example, a 320×180 camera in a 1000×700 window fits a 960×540 viewport.
+The window position (140, 140) gives a 3D position of (120, 60) and a logical
+2D position of (40, 20). Positions in the bars stay outside the viewport.
+For in-view picks, check that each coordinate is at least zero and less than
+the corresponding size. Skip the pick when the field is `None`, as with an
+empty viewport, non-finite coordinates or input without a desktop sample.
+
 ## Edges, focus and accessibility
 
 For an in-game remapping screen built on this API, see

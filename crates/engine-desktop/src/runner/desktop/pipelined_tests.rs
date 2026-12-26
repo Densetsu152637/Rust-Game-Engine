@@ -304,6 +304,28 @@ fn run(steps: &[u32], pipelined: bool) -> (Vec<String>, RunReport, Trace) {
 }
 
 #[test]
+fn gameplay_gets_both_pointer_spaces_after_a_resize() {
+    let mut runner = runner(2, &Trace::default(), |_, _| {});
+    runner.pointer = [140.0, 140.0];
+    // At 3x the 320x180 camera leaves 20 pixels on the left and 80 above.
+    runner.tick(1000, 700).unwrap();
+    let input = runner.runtime.app().world().resource::<ActionFrame>();
+    assert_eq!(input.pointer, [40.0, 20.0]);
+    let pointer = input.pointer_3d.unwrap();
+    assert_eq!(pointer.position, [120.0, 60.0]);
+    assert_eq!(pointer.size, [960, 540]);
+
+    // A half-scale fit changes both spaces without another cursor event.
+    runner.tick(160, 200).unwrap();
+    let input = runner.runtime.app().world().resource::<ActionFrame>();
+    assert_eq!(input.pointer, [280.0, 170.0]);
+    let pointer = input.pointer_3d.unwrap();
+    assert_eq!(pointer.position, [140.0, 85.0]);
+    assert_eq!(pointer.size, [160, 90]);
+    runner.finish(Ok(())).unwrap();
+}
+
+#[test]
 fn pipelining_does_not_change_the_simulation() {
     let steps = [1, 0, 3, 1, 0, 0, 2, 5, 1];
     let (in_place, expected, _) = run(&steps, false);

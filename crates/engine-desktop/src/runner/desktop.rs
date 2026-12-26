@@ -353,13 +353,14 @@ impl DesktopRunner {
         )?;
         let no_input = BTreeSet::new();
         let injected = self.options.inputs.get(&self.ticks).unwrap_or(&no_input);
-        let input = sample_tick(
+        let mut input = sample_tick(
             &mut self.mapper,
             &mut self.raw,
             &mut self.latch,
             injected,
             &mut self.previous,
         );
+        input.pointer_3d = camera.viewport_pointer(self.pointer);
         self.timing.input_sampled();
         self.runtime
             .enqueue_scheduled_events(&self.options.events, self.ticks)?;
