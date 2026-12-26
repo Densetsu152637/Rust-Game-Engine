@@ -2,24 +2,24 @@
 //! per-tick budget, and unloading.
 use super::proxy::remove_proxy;
 use super::reconcile::{despawn_cell, despawn_owned};
+use super::workers::Job;
 use super::{
-    EVENT_CELL_FAILED, EVENT_CELL_LOADED, EVENT_CELL_UNLOADED, JobResult, Partition, StreamedCell,
-    emit, origin_of,
+    EVENT_CELL_FAILED, EVENT_CELL_LOADED, EVENT_CELL_UNLOADED, Partition, StreamedCell, emit,
+    origin_of,
 };
 use crate::runtime::{EntityLookup, ProjectResource};
 use crate::world::streaming::component::WorldPartition;
 use crate::world::streaming::status::clip;
 use crate::{EngineEvent, Error, Result, Scene};
 use bevy_ecs::prelude::*;
-use engine_streaming::{CellId, CellState, TickBudget};
+use engine_streaming::{CellId, CellState, Streamer, TickBudget};
 use serde_json::json;
-use std::collections::BTreeSet;
-use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 const MAX_CELL_ENTITIES: usize = 65_536;
 
-fn read_cell(root: &Path, file: &str) -> std::result::Result<Scene, String> {
+pub(super) fn read_cell(root: &Path, file: &str) -> std::result::Result<Scene, String> {
     crate::load_scene(root, Path::new(file)).map_err(|e| e.to_string())
 }
 
@@ -29,58 +29,29 @@ pub(super) fn begin_load(
     id: CellId,
     synchronous: bool,
 ) {
-    let root: PathBuf = world.resource::<ProjectResource>().0.root.clone();
-    let Some(file) = partition.cells.get(&id).map(|c| c.file.clone()) else {
-        return;
+    let job = if synchronous {
+        let root = &world.resource::<ProjectResource>().0.root;
+        Job::inline(read_cell(root, &partition.cells[&id].file))
+    } else {
+        Job::default()
     };
-    partition.next_generation += 1;
-    let generation = partition.next_generation;
-    partition.running.insert(id, generation);
-    if synchronous {
-        let scene = read_cell(&root, &file);
-        partition.ready.insert(
-            id,
-            JobResult {
-                id,
-                generation,
-                scene,
-            },
-        );
-        return;
-    }
-    let tx = partition.tx.clone();
-    let spawned = std::thread::Builder::new()
-        .name("engine-streaming".into())
-        .spawn(move || {
-            let scene = catch_unwind(AssertUnwindSafe(|| read_cell(&root, &file)))
-                .unwrap_or_else(|_| Err("cell reader panicked".into()));
-            let _ = tx.send(JobResult {
-                id,
-                generation,
-                scene,
-            });
-        });
-    if spawned.is_err() {
-        partition.ready.insert(
-            id,
-            JobResult {
-                id,
-                generation,
-                scene: Err("could not start a reader thread".into()),
-            },
-        );
-    }
+    partition.running.insert(id, job);
 }
 
-pub(super) fn drain_results(partition: &mut Partition) {
-    let Ok(receiver) = partition.rx.lock() else {
-        return;
-    };
-    while let Ok(result) = receiver.try_recv() {
-        if partition.running.get(&result.id) == Some(&result.generation) {
-            partition.ready.insert(result.id, result);
-        }
-    }
+/// A pending read ends the ready prefix, so slower reads retain their place in rank order.
+fn application_order(streamer: &Streamer, jobs: &BTreeMap<CellId, Job>) -> Vec<CellId> {
+    let mut order: Vec<_> = jobs.keys().copied().collect();
+    order.sort_unstable_by_key(|id| (streamer.rank(*id), *id));
+    order
+}
+
+fn take_next(
+    jobs: &mut BTreeMap<CellId, Job>,
+    id: CellId,
+) -> Option<std::result::Result<Scene, String>> {
+    let result = jobs.get_mut(&id)?.take()?;
+    jobs.remove(&id);
+    Some(result)
 }
 
 pub(super) fn apply_ready(
@@ -90,8 +61,7 @@ pub(super) fn apply_ready(
     origin: [f64; 3],
     events: &mut Vec<EngineEvent>,
 ) {
-    let mut order: Vec<CellId> = partition.ready.keys().copied().collect();
-    order.sort_by_key(|id| (partition.streamer.rank(*id), *id));
+    let order = application_order(&partition.streamer, &partition.running);
     let limits = partition.streamer.limits();
     let mut budget = TickBudget::new(
         limits.cells_per_tick.min(component.loads_per_tick as usize),
@@ -99,14 +69,16 @@ pub(super) fn apply_ready(
     );
     for id in order {
         let bytes = partition.streamer.bytes(id).unwrap_or(1);
-        if !budget.try_take(bytes) {
+        if !budget.can_take(bytes) {
             break;
         }
-        let Some(result) = partition.ready.remove(&id) else {
-            continue;
+        // A slower higher-priority read must not lose an entity-id conflict to a faster
+        // lower-priority one. Poll the ranked prefix without waiting for the next result.
+        let Some(scene) = take_next(&mut partition.running, id) else {
+            break;
         };
-        partition.running.remove(&id);
-        let _ = complete(world, partition, id, result.scene, origin, events);
+        budget.try_take(bytes);
+        let _ = complete(world, partition, id, scene, origin, events);
         partition.stats.bytes += bytes;
     }
 }
@@ -281,7 +253,6 @@ pub(in crate::world::streaming) fn force_load(
         }
         Some(CellState::Loading) => {
             partition.running.remove(&id);
-            partition.ready.remove(&id);
         }
         _ => {
             return Err(Error::new(
@@ -295,12 +266,76 @@ pub(in crate::world::streaming) fn force_load(
     let scene = read_cell(&root, &file);
     let origin = origin_of(world);
     let result = complete(world, partition, id, scene, origin, &mut events);
-    remove_proxy(world, partition, id);
     match result {
-        Ok(()) => Ok(events),
+        Ok(()) => {
+            remove_proxy(world, partition, id);
+            Ok(events)
+        }
         Err(message) => {
             emit(world, events);
             Err(Error::new("streaming.cell.load", message))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::world::streaming::partition::workers::View;
+    use engine_streaming::{CellKey, Grid, GridPlane, Limits, Source};
+
+    fn camera_plan(slots: usize) -> (Streamer, Vec<CellId>, CellId, CellId) {
+        let grid = Grid::new(64.0, GridPlane::Xz).unwrap();
+        let limits = Limits {
+            max_in_flight: slots,
+            ..Limits::default()
+        };
+        let mut streamer = Streamer::new(grid, limits);
+        let behind = CellId::default();
+        let visible = CellId {
+            key: CellKey([0, 0, -2]),
+            ..behind
+        };
+        streamer.add_cell(behind, 1).unwrap();
+        streamer.add_cell(visible, 1).unwrap();
+        let source = Source {
+            position: [0.0; 3],
+            priority: 0,
+            load_radius: 100.0,
+            unload_radius: 200.0,
+        };
+        let camera = View::looking_down_z();
+        let plan = streamer.plan_indexed_with_view(&[source], |id| camera.reaches(&grid, id));
+        (streamer, plan.start_loads, behind, visible)
+    }
+
+    #[test]
+    fn visible_cell_wins_the_only_slot_over_a_nearer_cell_behind_the_camera() {
+        let (_, loads, _, visible) = camera_plan(1);
+        assert_eq!(loads, [visible]);
+    }
+
+    #[test]
+    fn pending_cell_behind_camera_does_not_block_a_ready_visible_cell() {
+        let (streamer, loads, behind, visible) = camera_plan(2);
+        assert_eq!(loads, [visible, behind]);
+        let scene = Scene {
+            schema: 1,
+            baked_lights: None,
+            id: "finished".into(),
+            entities: Vec::new(),
+            source: PathBuf::new(),
+        };
+        let ready = Job::inline(Ok(scene));
+        let mut jobs = BTreeMap::from([(behind, Job::default()), (visible, ready)]);
+        let mut applied = Vec::new();
+        for id in application_order(&streamer, &jobs) {
+            if take_next(&mut jobs, id).is_none() {
+                break;
+            }
+            applied.push(id);
+        }
+        assert_eq!(applied, [visible]);
+        assert!(jobs.contains_key(&behind));
     }
 }

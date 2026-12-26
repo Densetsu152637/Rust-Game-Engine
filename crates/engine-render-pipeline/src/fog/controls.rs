@@ -1,7 +1,7 @@
 //! The host's handle to the fog of every view.
 
-use super::FogFrame;
 use super::volume::{FogVolume, MAX_FOG_VOLUMES};
+use super::{FogFrame, ShaftBudget};
 use crate::error::{Error, Result, ensure};
 use crate::view::ViewId;
 use std::collections::HashMap;
@@ -22,6 +22,7 @@ pub(super) struct ViewFog {
     pub(super) frame: FogFrame,
     pub(super) volumes: Arc<[FogVolume]>,
     pub(super) placement: FogPlacement,
+    pub(super) budget: Option<ShaftBudget>,
 }
 
 impl ViewFog {
@@ -46,7 +47,7 @@ impl FogControls {
     /// [`Error::Poisoned`](crate::Error::Poisoned) if the lock is poisoned.
     pub fn set(&self, view: ViewId, frame: Option<FogFrame>) -> Result<()> {
         match frame {
-            Some(frame) => self.store(view, frame, Vec::new(), FogPlacement::AroundCamera),
+            Some(frame) => self.set_with_volumes(view, frame, Vec::new()),
             None => {
                 self.0
                     .write()
@@ -73,7 +74,25 @@ impl FogControls {
         frame: FogFrame,
         volumes: Vec<FogVolume>,
     ) -> Result<()> {
-        self.store(view, frame, volumes, FogPlacement::AroundCamera)
+        self.store(view, frame, volumes, FogPlacement::AroundCamera, None)
+    }
+
+    /// Replace fog as in [`Self::set_with_volumes`], capping an existing grid.
+    /// A frame with no grid still uses analytic fog. Ordinary setters clear the cap.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`Self::set_with_volumes`] or invalid budget.
+    pub fn set_with_budget(
+        &self,
+        view: ViewId,
+        frame: FogFrame,
+        volumes: Vec<FogVolume>,
+        budget: ShaftBudget,
+    ) -> Result<()> {
+        budget.validate()?;
+        let placement = FogPlacement::AroundCamera;
+        self.store(view, frame, volumes, placement, Some(budget))
     }
 
     /// Like [`Self::set_with_volumes`], for a camera under water. The water's own
@@ -90,7 +109,7 @@ impl FogControls {
         frame: FogFrame,
         volumes: Vec<FogVolume>,
     ) -> Result<()> {
-        self.store(view, frame, volumes, FogPlacement::BeyondWater)
+        self.store(view, frame, volumes, FogPlacement::BeyondWater, None)
     }
 
     fn store(
@@ -99,6 +118,7 @@ impl FogControls {
         frame: FogFrame,
         volumes: Vec<FogVolume>,
         placement: FogPlacement,
+        budget: Option<ShaftBudget>,
     ) -> Result<()> {
         let frame = FogFrame::new(frame.settings, frame.camera_position, frame.time)?;
         ensure!(
@@ -116,6 +136,7 @@ impl FogControls {
                     frame,
                     volumes: volumes.into(),
                     placement,
+                    budget,
                 },
             );
         Ok(())

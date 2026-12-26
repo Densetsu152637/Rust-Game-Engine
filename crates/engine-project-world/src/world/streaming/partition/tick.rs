@@ -1,10 +1,12 @@
 //! The per-tick system: reconcile, plan and step every partition, then publish status and
 //! events.
-use super::load::{apply_ready, begin_load, drain_results, unload};
-use super::proxy::sync_proxies;
+use super::load::{apply_ready, begin_load, unload};
+use super::proxy::{HLOD_SPAWNS_PER_TICK, reserve_proxies, sync_proxies};
 use super::reconcile::reconcile;
+use super::workers::{View, dispatch, views};
 use super::{Partition, StreamingRuntime, limits, origin_of};
 use crate::runtime::RuntimeLog;
+use crate::world::streaming::ParallelStreaming;
 use crate::world::streaming::component::{StreamingSource, WorldPartition};
 use crate::world::streaming::status::{PartitionStatus, StreamingStatus, clip};
 use crate::{EngineEvent, Transform};
@@ -18,6 +20,8 @@ pub(in crate::world::streaming) fn run(world: &mut World) {
     world.resource_scope(|world, mut rt: Mut<StreamingRuntime>| {
         reconcile(world, &mut rt);
         let ids: Vec<String> = rt.partitions.keys().cloned().collect();
+        let cameras = (world.contains_resource::<ParallelStreaming>() && !ids.is_empty())
+            .then(|| views(world));
         for id in ids {
             let Some(partition) = rt.partitions.get_mut(&id) else {
                 continue;
@@ -32,8 +36,15 @@ pub(in crate::world::streaming) fn run(world: &mut World) {
                 }
                 continue;
             }
-            step(world, partition, &component, &mut events);
+            step(
+                world,
+                partition,
+                &component,
+                cameras.as_deref(),
+                &mut events,
+            );
         }
+        dispatch(world, &mut rt);
         publish_status(world, &rt);
     });
     emit(world, events);
@@ -75,6 +86,7 @@ fn step(
     world: &mut World,
     partition: &mut Partition,
     component: &WorldPartition,
+    cameras: Option<&[View]>,
     events: &mut Vec<EngineEvent>,
 ) {
     partition.stats.started = 0;
@@ -82,13 +94,25 @@ fn step(
     partition.stats.bytes = 0;
     let origin = origin_of(world);
     sync_config(partition, component);
-    let sources = collect_sources(world, component, origin);
+    partition.proxy_views.clear();
+    let views = (component.hlod && partition.has_levels).then_some(&mut partition.proxy_views);
+    let sources = collect_sources(world, component, origin, views);
     partition.sources = sources.len();
 
-    let plan = partition.streamer.plan(&sources);
+    let plan = if let Some(cameras) = cameras {
+        let grid = *partition.streamer.grid();
+        partition.streamer.plan_indexed_with_view(&sources, |id| {
+            cameras.is_empty() || cameras.iter().any(|camera| camera.reaches(&grid, id))
+        })
+    } else {
+        partition.streamer.plan(&sources)
+    };
     for id in &plan.cancel_loads {
         partition.running.remove(id);
-        partition.ready.remove(id);
+    }
+    let mut budget = HLOD_SPAWNS_PER_TICK;
+    if !plan.start_unloads.is_empty() && component.hlod {
+        budget = reserve_proxies(world, partition, component, &sources, origin);
     }
     for id in &plan.start_unloads {
         unload(world, partition, *id, events);
@@ -97,9 +121,8 @@ fn step(
         begin_load(world, partition, *id, component.synchronous);
     }
     partition.stats.started = plan.start_loads.len();
-    drain_results(partition);
     apply_ready(world, partition, component, origin, events);
-    sync_proxies(world, partition, component, &sources, origin);
+    sync_proxies(world, partition, component, &sources, origin, budget);
 }
 
 fn sync_config(partition: &mut Partition, component: &WorldPartition) {
@@ -127,7 +150,15 @@ fn absolute_position(world: &World, entity: Entity, origin: [f64; 3]) -> Option<
     Some(std::array::from_fn(|i| origin[i] + f64::from(local[i])))
 }
 
-fn collect_sources(world: &mut World, component: &WorldPartition, origin: [f64; 3]) -> Vec<Source> {
+fn collect_sources(
+    world: &mut World,
+    component: &WorldPartition,
+    origin: [f64; 3],
+    mut views: Option<&mut Vec<engine_streaming::ProxyView>>,
+) -> Vec<Source> {
+    use crate::rendering3d::Projection3D;
+    use engine_streaming::ProxyView;
+
     let mut sources = Vec::new();
     let mut query = world.query::<(Entity, &StreamingSource)>();
     let mut found: Vec<(Entity, StreamingSource)> =
@@ -138,6 +169,12 @@ fn collect_sources(world: &mut World, component: &WorldPartition, origin: [f64; 
             continue;
         }
         if let Some(position) = absolute_position(world, entity, origin) {
+            if let Some(output) = &mut views {
+                output.push(ProxyView::perspective(
+                    position,
+                    std::f64::consts::FRAC_PI_3,
+                ));
+            }
             sources.push(Source {
                 position,
                 priority: source.priority,
@@ -148,14 +185,23 @@ fn collect_sources(world: &mut World, component: &WorldPartition, origin: [f64; 
     }
     if component.camera_source {
         let mut query = world.query::<(Entity, &crate::rendering3d::Camera3D)>();
-        let mut cameras: Vec<Entity> = query
+        let mut cameras: Vec<_> = query
             .iter(world)
             .filter(|(_, camera)| camera.active)
-            .map(|(entity, _)| entity)
             .collect();
-        cameras.sort_by_key(|entity| entity.to_bits());
-        for entity in cameras {
+        cameras.sort_by_key(|(entity, _)| entity.to_bits());
+        for (entity, camera) in cameras {
             if let Some(position) = absolute_position(world, entity, origin) {
+                if let Some(output) = &mut views {
+                    output.push(match &camera.projection {
+                        Projection3D::Perspective { fov_y_radians, .. } => {
+                            ProxyView::perspective(position, f64::from(*fov_y_radians))
+                        }
+                        Projection3D::Orthographic { height, .. } => {
+                            ProxyView::orthographic(f64::from(*height))
+                        }
+                    });
+                }
                 sources.push(Source {
                     position,
                     priority: 0,

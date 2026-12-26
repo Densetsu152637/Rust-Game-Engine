@@ -408,6 +408,8 @@ impl MeshRenderer {
         Ok(Self {
             pipeline_layout,
             indirect_pipeline_layout,
+            batching: true,
+            incremental: false,
             uniform_alignment: device.limits().min_uniform_buffer_offset_alignment,
             black_cube: None,
             black_lightmap: None,

@@ -76,6 +76,8 @@ impl ScenePipeline {
             next_evaluation_id,
             indirect,
             shadow_alignment,
+            shadow_culling,
+            shadow_timing,
             lighting,
             atlas,
             ..
@@ -114,7 +116,7 @@ impl ScenePipeline {
                 && !resolved.is_enabled(names::DECALS_MATERIAL),
         };
         let indirect = indirect.get(&view.id).map(|scene| scene.as_ref());
-        prepare_meshes(&mut run, indirect, visibility, &resolved)?;
+        prepare_meshes(&mut run, indirect, visibility, &resolved, *shadow_culling)?;
         plan_hiz(&mut run, &resolved, visibility);
         let targets = scene_targets(&mut run);
         let light_count = match prepare_lighting(&mut run, &targets, &resolved, *atlas) {
@@ -125,6 +127,7 @@ impl ScenePipeline {
                 return Err(error);
             }
         };
+        run.state.shadow_work.profile(run.gpu, *shadow_timing);
         let current = write_view_uniform(&mut run, light_count);
         let (mut record, mut encoder) = begin_record(&mut run, target, targets, resolved);
         let decision = match run_scene_stages(&mut run, &mut encoder, &mut record, host) {
@@ -269,6 +272,7 @@ fn prepare_meshes(
     indirect: Option<&crate::indirect::IndirectScene>,
     visibility: Option<&[MeshVisibility]>,
     resolved: &ResolvedFeatures,
+    shadow_culling: bool,
 ) -> Result<()> {
     let view = run.view;
     if view.reset_history && indirect.is_some() {
@@ -297,6 +301,17 @@ fn prepare_meshes(
         .context("preparing scene meshes");
     if prepared.is_err() {
         abort_run(run);
+    } else {
+        run.state.shadow_work.prepare(
+            run.frame.meshes,
+            visibility,
+            &run.state.mesh.sources,
+            shadow_culling,
+        );
+    }
+    // Only incremental uploads retain the source allocation between frames.
+    if !run.mesh.incremental {
+        run.state.mesh.sources = Vec::new();
     }
     prepared
 }
@@ -446,6 +461,7 @@ fn run_scene_stages(
             }),
     );
     gpu.queue.submit([finished.finish()]);
+    run.state.shadow_work.submitted();
     run.state.lighting.after_submit();
     #[allow(clippy::expect_used)] // Invariant: the targets stay in the record until retained.
     let targets = record.io.targets.as_ref().expect("targets set above");

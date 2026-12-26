@@ -26,12 +26,14 @@ use std::sync::Arc;
 
 mod indirect;
 mod lod;
+mod residency;
 pub use indirect::ActiveIndirectBudgetExceeded;
 pub(crate) use indirect::AuthoredIndirectCache;
 use lod::{
     LocalBounds, LodSelections, chain_bounds, mesh_bounds, screen_fraction, select_level,
     world_sphere,
 };
+pub use residency::TextureResidencyStats;
 
 /// The built-in lit material (`engine::material` contract).
 pub const LIT_WGSL: &str = engine_render_pipeline::LIT_WGSL;
@@ -338,6 +340,7 @@ pub(crate) struct SceneUploads {
     /// Local bounds of every mesh of a drawn LOD chain, by `Arc` address.
     bounds: HashMap<usize, (Arc<Mesh>, Option<LocalBounds>)>,
     textures: HashMap<usize, (Arc<Texture>, Arc<GpuTexture>)>,
+    residency: Option<residency::Cache<Arc<GpuTexture>>>,
     lods: LodSelections,
     /// The persistent textures of external streams.
     pub streams: TextureStreams,
@@ -468,7 +471,10 @@ impl SceneUploads {
         view: &ViewData,
     ) -> Result<SceneInputs<'a>> {
         let mut stats = RenderStats::default();
-        let streams = self.sync_streams(gpu, &frame.streams)?;
+        let mut streams = self.sync_streams(gpu, &frame.streams)?;
+        if self.residency.is_some() {
+            self.stream_materials(gpu, frame, view, &mut streams, &mut stats)?;
+        }
         let mut live_meshes = HashSet::new();
         let mut live_bounds = HashSet::new();
         let mut live_textures = HashSet::new();
@@ -541,7 +547,7 @@ impl SceneUploads {
         self.bounds.retain(|key, _| live_bounds.contains(key));
         self.textures.retain(|key, _| live_textures.contains(key));
         stats.cached_meshes = self.meshes.len();
-        stats.cached_textures = self.textures.len();
+        stats.cached_textures += self.textures.len();
         Ok(SceneInputs {
             meshes,
             visibility: wants_visibility.then_some(visibility),

@@ -196,3 +196,36 @@ fn invalid_lod_chains_and_markers_fail_before_runtime() {
     });
     assert!(message.contains("HiZOccluder"), "{message}");
 }
+
+#[test]
+fn rigid_motion_keeps_the_larger_secondary_level_in_the_culling_box() {
+    use engine_project::Transform;
+
+    let dir = fixture();
+    fs::write(dir.path().join("coarse.json"), mesh_json(100.0)).unwrap();
+    let mut runtime = Runtime::new(load(&dir)).unwrap();
+    runtime.set_rigid_extraction(true);
+    let lod = runtime.entity("lod").unwrap();
+    let plain = runtime.entity("plain").unwrap();
+    runtime.extract_scene_frame().unwrap();
+
+    // Both share the same fine mesh. At y=90 only the larger level reaches the view.
+    for (y, visible) in [(500.0, false), (90.0, true)] {
+        let world = runtime.app_mut().world_mut();
+        for entity in [lod, plain] {
+            world.get_mut::<Transform>(entity).unwrap().position[1] = y;
+        }
+        let frame = runtime.extract_scene_frame().unwrap();
+        let stats = runtime.extraction_stats();
+        assert_eq!((stats.changed, stats.copied), (2, 0));
+        assert!(!frame.meshes.iter().any(|draw| draw.id == "plain"));
+        assert_eq!(frame.meshes.iter().any(|draw| draw.id == "lod"), visible);
+        assert_eq!(frame.mesh_options.contains_key("lod"), visible);
+        let bounds = runtime.retained_world_bounds(lod).unwrap();
+        assert_eq!(bounds[0][1], y - 100.0);
+        assert_eq!(bounds[1][1], y + 100.0);
+        let reference = runtime.extract_scene_frame_from_scratch().unwrap();
+        assert_eq!(runtime.retained_world_bounds(lod), Some(bounds));
+        assert_eq!(format!("{frame:?}"), format!("{reference:?}"));
+    }
+}

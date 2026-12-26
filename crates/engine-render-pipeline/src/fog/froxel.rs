@@ -4,9 +4,8 @@
 //!
 //! A column of the grid covers one tile of the render target; its slices end at
 //! [`slice_end`], quadratically spaced from the camera to
-//! [`FroxelSettings::distance`]. The grid size does not depend on the render
-//! size, and every frame computes the whole grid from that frame's inputs, so
-//! there is neither a resize path nor a history to reset.
+//! [`FroxelSettings::distance`]. An optional budget caps grid size by view.
+//! Every frame computes the whole grid from current inputs with no history.
 
 use super::MAX_INTENSITY;
 use crate::context::{FeatureContext, FeatureSetup};
@@ -205,6 +204,7 @@ impl Froxels {
         &mut self,
         ctx: &mut FeatureContext<'_>,
         settings: &FroxelSettings,
+        queries: Option<&wgpu::QuerySet>,
     ) -> wgpu::TextureView {
         let device = &ctx.gpu.device;
         let grid = self
@@ -236,7 +236,11 @@ impl Froxels {
             .encoder
             .begin_compute_pass(&wgpu::ComputePassDescriptor {
                 label: Some(LABEL),
-                timestamp_writes: None,
+                timestamp_writes: queries.map(|query_set| wgpu::ComputePassTimestampWrites {
+                    query_set,
+                    beginning_of_pass_write_index: Some(0),
+                    end_of_pass_write_index: Some(1),
+                }),
             });
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(0, ctx.view_bind_group, &[]);

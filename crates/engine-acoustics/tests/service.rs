@@ -87,6 +87,36 @@ fn config(
     }
 }
 
+#[test]
+fn cached_service_matches_default_after_source_reordering() {
+    let (first, voices) = audio();
+    let (second, _) = audio();
+    let cpu = || config(ServiceMode::Synchronous, BackendPreference::Cpu, Vec::new());
+    let mut baseline =
+        AcousticsService::new(cpu(), first.control().acoustic_publisher().unwrap()).unwrap();
+    let publisher = second.control().acoustic_publisher().unwrap();
+    let mut cached = AcousticsService::with_reflection_cache(cpu(), publisher).unwrap();
+    let world = reference_shoebox(0.0).unwrap();
+    baseline.set_world(world.clone());
+    cached.set_world(world);
+    let mut input = request(&voices, 0);
+    for source in &mut input.sources {
+        source.voice = None;
+    }
+    for step in 0..3 {
+        input.sequence += 1;
+        input.listener.position[0] += 0.1;
+        if step == 2 {
+            input.sources.reverse();
+        }
+        baseline.submit(input.clone()).unwrap();
+        cached.submit(input.clone()).unwrap();
+        let expected = &baseline.step_blocking().unwrap().sources;
+        assert!(!expected[0].reflections.is_empty());
+        assert_eq!(&cached.step_blocking().unwrap().sources, expected);
+    }
+}
+
 /// A frame digest captured by the parameter hook.
 type Frames = Arc<Mutex<Vec<String>>>;
 fn capture(frames: &Frames) -> ParamHook {

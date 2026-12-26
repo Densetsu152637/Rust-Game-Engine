@@ -31,10 +31,12 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 mod crowd;
 mod error;
+mod flow;
 mod navmesh;
 pub use crowd::*;
 use error::ensure;
 pub use error::{Error, Result};
+pub use flow::{FlowField, FlowStep};
 use glam::Vec3;
 pub use navmesh::*;
 use std::{cmp::Reverse, collections::BinaryHeap};
@@ -212,8 +214,13 @@ impl Grid {
         })
     }
     fn neighbors(&self, i: usize) -> Vec<(usize, u32)> {
-        let [x, y] = self.point(i);
         let mut result = Vec::with_capacity(8);
+        self.collect_neighbors(i, &mut result);
+        result
+    }
+    fn collect_neighbors(&self, i: usize, result: &mut Vec<(usize, u32)>) {
+        result.clear();
+        let [x, y] = self.point(i);
         for dy in -1_i64..=1 {
             for dx in -1_i64..=1 {
                 if (dx == 0 && dy == 0) || (!self.diagonal && dx != 0 && dy != 0) {
@@ -237,7 +244,6 @@ impl Grid {
                 }
             }
         }
-        result
     }
 }
 /// A bounded directed graph with positive edge costs (at most 1,000,000 nodes and

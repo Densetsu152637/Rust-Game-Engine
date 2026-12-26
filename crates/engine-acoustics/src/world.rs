@@ -8,6 +8,7 @@ use crate::math::{self, Aabb};
 use crate::planes::PlaneCluster;
 use crate::volume::RoomInfo;
 use crate::{AcousticMaterial, AcousticsError, MaterialId, ProxyMapping, Result};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 mod builder;
 mod layout;
@@ -193,9 +194,17 @@ pub(crate) struct RawHit {
     pub triangle: u32,
 }
 
+// Build revisions can be pinned and two clones can move different instances
+// at the same generation. Distinguish these snapshots for reflection search.
+fn next_snapshot() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
 /// Built world (structure of arrays). Clone it to give a copy to another thread.
 #[derive(Clone, Debug)]
 pub struct AcousticWorld {
+    pub(crate) snapshot: u64,
     revision: u64,
     dynamic_generation: u64,
     limits: WorldLimits,
@@ -341,6 +350,7 @@ impl AcousticWorld {
             records[leaf.left_or_first as usize].world_box
         });
         self.dynamic_generation += 1;
+        self.snapshot = next_snapshot();
         Ok(())
     }
 

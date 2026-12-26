@@ -9,7 +9,7 @@ use engine_animation::skin_vertices;
 use engine_assets::{ChannelValues, ImportedMorphPrimitive, ImportedPrimitive, ImportedSkin};
 use std::sync::Arc;
 
-const MAX_VERTICES: usize = 1_000_000;
+pub(super) const MAX_VERTICES: usize = 1_000_000;
 #[derive(PartialEq)]
 struct Config {
     model: String,
@@ -199,7 +199,7 @@ impl Skins {
             })
             .collect();
         self.prune(world, &requested);
-        let mut vertex_count = 0usize;
+        let mut vertex_count = region_lod::active_vertices(world);
         let mut delta_count = 0usize;
         for (owner, skin, morph) in requested {
             self.rebind(world, owner, skin.as_ref(), morph.as_ref())?;

@@ -1,9 +1,10 @@
 //! `physics.fluid`: particle fluids as depth-correct sphere impostors (the particle rendering
-//! hook). A screen-space fluid surface is documented as deferred in `docs/physics-rendering.md`.
+//! hook) with optional depth, thickness and normal outputs.
 
 use crate::buffers::GrowBuffer;
 use crate::config::{FluidColorMode, FluidStyle, PhysicsRenderConfig};
 use crate::extract::PhysicsRenderExtract;
+use crate::fluid_surface::{FORMATS, FluidSurface, FluidSurfaceSink, begin_pass, supports_surface};
 use crate::gpu::{depth_state, shader_module, view_layout};
 use crate::status::{FeatureActivity, FeatureStatus, PhysicsRenderStatusHandle, ShadingReport};
 use engine_project::simulation::physics::FluidRender;
@@ -120,6 +121,10 @@ pub struct FluidFeature {
     config: PhysicsRenderConfig,
     status: PhysicsRenderStatusHandle,
     pipeline: Option<wgpu::RenderPipeline>,
+    sink: Option<Box<dyn FluidSurfaceSink>>,
+    surface_pipeline: Option<wgpu::RenderPipeline>,
+    surface: Option<FluidSurface>,
+    queries: Option<wgpu::QuerySet>,
     instances: GrowBuffer,
     uploaded: Option<u64>,
     count: u32,
@@ -135,12 +140,79 @@ impl FluidFeature {
             config,
             status,
             pipeline: None,
+            sink: None,
+            surface_pipeline: None,
+            surface: None,
+            queries: None,
             instances: GrowBuffer::new("physics fluid particles", wgpu::BufferUsages::VERTEX, cap),
             uploaded: None,
             count: 0,
             last: FeatureStatus::default(),
         }
     }
+
+    /// Enable auxiliary outputs for views requested by this consumer.
+    #[must_use]
+    pub fn with_surface(mut self, sink: impl FluidSurfaceSink) -> Self {
+        self.sink = Some(Box::new(sink));
+        self
+    }
+
+    /// Write indices 0 and 1 of a same-device timestamp query set around each draw.
+    /// The caller must resolve them before the next view and supply at least two slots.
+    #[must_use]
+    pub fn with_timestamps(mut self, queries: wgpu::QuerySet) -> Self {
+        self.queries = Some(queries);
+        self
+    }
+
+    fn draw(&mut self, ctx: &mut FeatureContext<'_>) -> engine_render_pipeline::BoxResult<()> {
+        let size = ctx.render_size();
+        let sink = self.sink.as_mut().filter(|sink| sink.requests(ctx.view));
+        let available = surface_capacity(self.surface_pipeline.is_some(), size);
+        let surface = if sink.is_some() && available.is_ok() {
+            if self.surface.as_ref().map(|s| s.depth.size()) != Some(size) {
+                self.surface = Some(FluidSurface::new(&ctx.gpu.device, size));
+            }
+            self.surface.as_ref()
+        } else {
+            None
+        };
+        let pipeline = if surface.is_some() {
+            &self.surface_pipeline
+        } else {
+            &self.pipeline
+        };
+        if self.count > 0 || surface.is_some() {
+            let mut pass = begin_pass(ctx, surface, self.queries.as_ref())?;
+            if self.count > 0
+                && let (Some(pipeline), Some(buffer)) = (pipeline, self.instances.buffer())
+            {
+                pass.set_pipeline(pipeline);
+                pass.set_bind_group(0, ctx.view_bind_group, &[]);
+                pass.set_vertex_buffer(0, buffer.slice(..self.instances.len));
+                pass.draw(0..6, 0..self.count);
+                ctx.record_draws(DrawStats {
+                    draw_calls: 1,
+                    instances: self.count as usize,
+                });
+            }
+        }
+        if let Some(sink) = sink {
+            sink.consume(ctx, available.and(surface.ok_or("missing surface targets")))?;
+        }
+        Ok(())
+    }
+}
+
+fn surface_capacity(supported: bool, size: [u32; 2]) -> Result<(), &'static str> {
+    if !supported {
+        return Err("insufficient fluid color attachments");
+    }
+    if !matches!(FluidSurface::bytes(size), Some(1..=134_217_728)) {
+        return Err("fluid surface outside 128 MiB budget");
+    }
+    Ok(())
 }
 
 impl PipelineFeature for FluidFeature {
@@ -156,33 +228,44 @@ impl PipelineFeature for FluidFeature {
         let module = shader_module(setup, NAME, SHADER)?;
         let layout = view_layout(setup, NAME);
         let attributes = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4];
-        self.pipeline = Some(setup.gpu.device.create_render_pipeline(
-            &wgpu::RenderPipelineDescriptor {
-                label: Some(NAME),
-                layout: Some(&layout),
-                vertex: wgpu::VertexState {
-                    module: &module,
-                    entry_point: Some("vs"),
-                    compilation_options: Default::default(),
-                    buffers: &[Some(wgpu::VertexBufferLayout {
-                        array_stride: size_of::<ParticleInstance>() as u64,
-                        step_mode: wgpu::VertexStepMode::Instance,
-                        attributes: &attributes,
-                    })],
-                },
-                primitive: Default::default(),
-                depth_stencil: Some(depth_state(true, true)),
-                multisample: Default::default(),
-                fragment: Some(wgpu::FragmentState {
-                    module: &module,
-                    entry_point: Some("fs"),
-                    compilation_options: Default::default(),
-                    targets: &[Some(HDR_FORMAT.into())],
-                }),
-                multiview_mask: None,
-                cache: None,
+        let device = &setup.gpu.device;
+        let mut descriptor = wgpu::RenderPipelineDescriptor {
+            label: Some(NAME),
+            layout: Some(&layout),
+            vertex: wgpu::VertexState {
+                module: &module,
+                entry_point: Some("vs"),
+                compilation_options: Default::default(),
+                buffers: &[Some(wgpu::VertexBufferLayout {
+                    array_stride: size_of::<ParticleInstance>() as u64,
+                    step_mode: wgpu::VertexStepMode::Instance,
+                    attributes: &attributes,
+                })],
             },
-        ));
+            primitive: Default::default(),
+            depth_stencil: Some(depth_state(true, true)),
+            multisample: Default::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &module,
+                entry_point: Some("fs"),
+                compilation_options: Default::default(),
+                targets: &[Some(HDR_FORMAT.into())],
+            }),
+            multiview_mask: None,
+            cache: None,
+        };
+        self.pipeline = Some(device.create_render_pipeline(&descriptor));
+        self.surface = None;
+        self.surface_pipeline = None;
+        if self.sink.is_some() && supports_surface(&device.limits()) {
+            let [depth, thickness, normal] = FORMATS.map(|format| Some(format.into()));
+            let targets = [Some(HDR_FORMAT.into()), depth, thickness, normal];
+            if let Some(fragment) = &mut descriptor.fragment {
+                fragment.targets = &targets;
+                fragment.entry_point = Some("fs_surface");
+            }
+            self.surface_pipeline = Some(device.create_render_pipeline(&descriptor));
+        }
         Ok(())
     }
 
@@ -204,6 +287,7 @@ impl PipelineFeature for FluidFeature {
                         .into(),
                 );
                 self.count = 0;
+                self.uploaded = None;
             }
             Some(extract) => {
                 if self.uploaded != Some(extract.revisions.fluid) {
@@ -248,20 +332,7 @@ impl PipelineFeature for FluidFeature {
                 };
             }
         }
-        if self.count > 0
-            && let (Some(pipeline), Some(buffer)) = (&self.pipeline, self.instances.buffer())
-        {
-            let mut pass = ctx.scene_pass(NAME)?;
-            pass.set_pipeline(pipeline);
-            pass.set_bind_group(0, ctx.view_bind_group, &[]);
-            pass.set_vertex_buffer(0, buffer.slice(..self.instances.len));
-            pass.draw(0..6, 0..self.count);
-            drop(pass);
-            ctx.record_draws(DrawStats {
-                draw_calls: 1,
-                instances: self.count as usize,
-            });
-        }
+        self.draw(ctx)?;
         self.status.set(NAME, status);
         Ok(())
     }
@@ -361,6 +432,15 @@ mod tests {
         let batch = build_particles([&a, &b].into_iter(), &FluidStyle::default(), 100);
         assert_eq!(batch.instances.len(), 3);
         assert_eq!(batch.rejected, 1 + 3);
+    }
+
+    #[test]
+    fn only_bounded_requests_can_allocate() {
+        let feature = FluidFeature::new(Default::default(), Default::default());
+        assert!(feature.sink.is_none());
+        assert!(surface_capacity(true, [3840, 2160]).is_ok());
+        assert!(surface_capacity(true, [7680, 4320]).is_err());
+        assert!(surface_capacity(false, [64, 64]).is_err());
     }
 
     #[test]

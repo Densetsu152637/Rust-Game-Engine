@@ -7,6 +7,17 @@ use crate::error::{Result, ensure};
 use crate::lights::{LightKind, ShadowView};
 use glam::{Mat4, Vec3, Vec4Swizzles};
 
+/// Built-in depth draws for one submitted camera view.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ShadowStats {
+    /// Draw and instance counts per allocated tile, zero on cache hits.
+    pub tiles: Vec<crate::DrawStats>,
+    /// The entire atlas was reused without clears or draws.
+    pub reused: bool,
+    /// Why a requested optimisation used the ordinary path.
+    pub fallback: Option<&'static str>,
+}
+
 /// One allocated atlas tile that a [`crate::PipelineFeature`] may add casters to.
 ///
 /// Available only during [`crate::Stage::Shadow`]. Indices and atlas placement

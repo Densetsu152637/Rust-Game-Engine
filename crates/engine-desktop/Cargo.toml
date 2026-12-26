@@ -54,6 +54,7 @@ system-clipboard = ["dep:arboard"]
 dlss = ["dep:engine-dlss", "engine-dlss/ngx-vulkan"]
 
 [dev-dependencies]
+engine-replay.workspace = true
 # Terrain assets for the default render feature tests (workspace crate).
 engine-terrain = { path = "../engine-terrain" }
 # Decoder tools for the video sprite GPU test (workspace crate).
@@ -69,6 +70,10 @@ tempfile = "3"
 # `cargo test` only builds an example unless it asks for its own tests to run.
 [[example]]
 name = "pbr_shadows"
+test = true
+
+[[example]]
+name = "opt_texture_residency"
 test = true
 
 [lints]
