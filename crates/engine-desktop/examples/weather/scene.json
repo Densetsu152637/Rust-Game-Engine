@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "scene_id": "lookout",
+  "entities": [
+    {
+      "id": "observer",
+      "name": "Weather observer",
+      "components": {
+        "Transform": { "position": [0, 2, 0] },
+        "Camera3D": {
+          "weather": {
+            "preset": "thunderstorm",
+            "from": "cloudy",
+            "transition_seconds": 6,
+            "wind": [3, 1],
+            "particles": 2048,
+            "lightning": 0.25,
+            "thunder": 0.6,
+            "strike_distance": 686
+          }
+        }
+      }
+    }
+  ]
+}

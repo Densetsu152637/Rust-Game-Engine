@@ -11,6 +11,7 @@ mod screen_space;
 mod streams;
 mod upscaling;
 mod volumetrics;
+mod weather;
 
 pub use camera::*;
 pub use decals::*;
@@ -23,3 +24,4 @@ pub use screen_space::*;
 pub use streams::*;
 pub use upscaling::*;
 pub use volumetrics::*;
+pub use weather::*;

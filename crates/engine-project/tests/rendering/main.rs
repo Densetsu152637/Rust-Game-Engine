@@ -17,3 +17,4 @@ mod render_particles;
 mod render_post_effects;
 mod render_ssr;
 mod rendering3d;
+mod weather;

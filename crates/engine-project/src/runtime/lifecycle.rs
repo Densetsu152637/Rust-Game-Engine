@@ -148,6 +148,11 @@ impl Runtime {
         }
         self.ticks += 1;
         self.last_dt = dt;
+        weather::tick(
+            self.app.world_mut(),
+            self.elapsed,
+            self.elapsed + f64::from(dt),
+        )?;
         self.elapsed += dt as f64;
         Ok(())
     }
@@ -278,6 +283,7 @@ impl Runtime {
         }
         let mut error = None;
         crate::sequencer::reset(self.app.world_mut());
+        weather::stop(self.app.world_mut());
         crate::video::shutdown(self.app.world_mut());
         crate::networking::shutdown(self.app.world_mut());
         crate::scripting::shutdown(self.app.world_mut());

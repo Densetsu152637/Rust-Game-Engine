@@ -77,6 +77,9 @@ inspection and edits expose the same schema.
 {"Camera3D":{"lighting":{"ambient":0.05,"exposure":1}}}
 ```
 
+Use [camera weather](rendering-weather.md) for a preset that coordinates
+the sky, visibility, precipitation and thunder across the scene clock.
+
 ## Physically based materials
 
 `MeshMaterial` supports linear RGBA `tint`, optional base-color `texture`,

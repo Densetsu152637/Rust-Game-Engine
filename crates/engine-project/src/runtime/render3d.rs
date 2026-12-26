@@ -90,6 +90,7 @@ impl Runtime {
         if let Some(rt) = &frame.ray_tracing {
             rt.validate()?;
         }
+        weather::apply(&mut frame)?;
         Ok(frame)
     }
     /// The sprite layer of [`Self::extract_scene_frame`] and nothing else: the 2D draws with

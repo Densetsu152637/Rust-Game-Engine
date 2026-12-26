@@ -34,6 +34,7 @@ mod scene;
 mod scheduled;
 mod scripts;
 mod split;
+mod weather;
 
 pub use crate::audio::RuntimeAudio;
 pub use crate::services::{

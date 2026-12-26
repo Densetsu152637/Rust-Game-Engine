@@ -66,6 +66,29 @@ fn closed(properties: Value, required: &[&str]) -> Value {
         "additionalProperties": false})
 }
 
+fn weather_schema() -> Value {
+    let preset = json!({"enum":["clear","cloudy","overcast","fog","ground_mist","rain",
+        "thunderstorm","snow","hail","sandstorm"]});
+    let time = json!({"type":"number","minimum":0,"maximum":86400});
+    let level = json!({"type":"number","minimum":0,"maximum":1});
+    let weather = closed(
+        json!({
+            "preset":preset,"from":{"anyOf":[preset,{"type":"null"}]},
+            "start_seconds":time,"transition_seconds":time,
+            "wind":{"type":"array","minItems":2,"maxItems":2,
+                "items":{"type":"number","minimum":-100,"maximum":100}},
+            "ground_height":{"type":"number","minimum":-1000000,"maximum":1000000},
+            "quality":{"enum":["low","high"]},
+            "particles":{"type":"integer","minimum":0,"maximum":8192},
+            "seed":{"type":"integer","minimum":0,"maximum":u32::MAX},
+            "sheltered":{"type":"boolean"},"lightning":level,"thunder":level,
+            "strike_distance":{"type":"number","minimum":10,"maximum":2000}
+        }),
+        &[],
+    );
+    json!({"anyOf":[weather,{"type":"null"}]})
+}
+
 fn subsurface_schema() -> Value {
     let factor = json!({"type":"number","minimum":0,"maximum":1});
     let rgb = json!({"type":"array","items":factor,"minItems":3,"maxItems":3});
@@ -285,7 +308,7 @@ fn builtin_docs() -> Vec<ComponentDoc> {
             description: "Perspective or orthographic camera, right-handed Y-up and negative-Z forward. Active camera selection uses stable entity ID order. `upscaler` requests DLSS Super Resolution or the native temporal resolve and `frame_generation` DLSS Frame Generation; unsupported requests render natively with a reported reason. Optional `depth_of_field`, `motion_blur` and `spatial_aa` enable bounded native post effects unless `render_features` explicitly disables them. Optional `screen_space_reflections` enables bounded screen-space reflections of built-in lit materials (docs/rendering-ssr.md). Optional `atmosphere` adds a physically based sky, planet, sun disk and aerial perspective driven by the first directional light (docs/rendering-atmosphere.md). Optional `fog` adds height fog with wind-advected noise (docs/rendering-fog.md). Optional `clouds` adds a ray-marched volumetric cloud layer with self-shadowing and wind over sky and geometry (docs/rendering-clouds.md). Optional `decals` lists up to 64 world-space projected decals (docs/rendering-decals.md).",
             requires: &["Transform"],
             schema: closed(
-                json!({"version":version(),"active":{"type":"boolean","default":true},"lighting":lighting_schema(),"upscaler":upscaler_schema(),"frame_generation":frame_generation_schema(),"depth_of_field":depth_of_field_schema(),"motion_blur":motion_blur_schema(),"spatial_aa":spatial_aa_schema(),"screen_space_reflections":screen_space_reflections_schema(),"atmosphere":atmosphere_schema(),"fog":fog_schema(),"clouds":clouds_schema(),"decals":decals_schema(),"render_features":{"type":"object","maxProperties":64,"propertyNames":{"pattern":"^[a-z0-9._-]{1,64}$"},"additionalProperties":{"type":"boolean"},"default":{},
+                json!({"version":version(),"active":{"type":"boolean","default":true},"lighting":lighting_schema(),"upscaler":upscaler_schema(),"frame_generation":frame_generation_schema(),"depth_of_field":depth_of_field_schema(),"motion_blur":motion_blur_schema(),"spatial_aa":spatial_aa_schema(),"screen_space_reflections":screen_space_reflections_schema(),"atmosphere":atmosphere_schema(),"fog":fog_schema(),"clouds":clouds_schema(),"weather":weather_schema(),"decals":decals_schema(),"render_features":{"type":"object","maxProperties":64,"propertyNames":{"pattern":"^[a-z0-9._-]{1,64}$"},"additionalProperties":{"type":"boolean"},"default":{},
                     "description":"Per-camera render feature overrides by stable feature name (for example engine.opaque, engine.shadows, engine.sprites, the UI features ui.sdf_text, ui.world and ui.color_filter of engine-ui-render, or a native feature such as world.terrain): false disables the feature in this camera view, true enables a feature that is off by default. Required features (engine.output) cannot be disabled. Unknown names are reported in the run report's render_pipeline.unknown_overrides."},"projection":{"oneOf":[
                     closed(json!({"kind":{"const":"perspective"},"fov_y_radians":{"type":"number","exclusiveMinimum":0,"exclusiveMaximum":std::f32::consts::PI},"near":{"type":"number","exclusiveMinimum":0},"far":{"type":"number","exclusiveMinimum":0}}), &["kind","fov_y_radians","near","far"]),
                     closed(json!({"kind":{"const":"orthographic"},"height":{"type":"number","exclusiveMinimum":0},"near":{"type":"number","exclusiveMinimum":0},"far":{"type":"number","exclusiveMinimum":0}}), &["kind","height","near","far"])

@@ -1,0 +1,6 @@
+{
+  "schema": 1,
+  "name": "Weather lookout",
+  "startup_scene": "scene.json",
+  "assets": []
+}

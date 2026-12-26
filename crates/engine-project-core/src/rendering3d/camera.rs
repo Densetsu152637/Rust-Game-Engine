@@ -88,6 +88,9 @@ pub struct Camera3D {
     /// with a `shadow_strength` above zero. See docs/rendering-clouds.md.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clouds: Option<Clouds3D>,
+    /// Optional atmosphere, visibility and precipitation preset resolved at extraction.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub weather: Option<super::Weather3D>,
     /// Projected decals in world space, at most 64, drawn in list order (later
     /// on top). Empty means off. `render_features["engine.decals"] = false`
     /// wins. See docs/rendering-decals.md.
@@ -119,6 +122,7 @@ impl Default for Camera3D {
             atmosphere: None,
             fog: None,
             clouds: None,
+            weather: None,
             decals: Vec::new(),
             render_features: BTreeMap::new(),
         }
@@ -192,6 +196,9 @@ impl Camera3D {
         }
         if let Some(settings) = self.clouds {
             settings.validate()?;
+        }
+        if let Some(weather) = self.weather {
+            weather.validate()?;
         }
         if self.decals.len() > MAX_DECALS_3D {
             return Err(Error::new(

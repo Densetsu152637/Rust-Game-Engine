@@ -120,6 +120,9 @@ the document; see [Graph documents](ai-graphs.md).
 
 ## Scenes
 
+The optional [`Camera3D.weather` settings](rendering-weather.md) coordinate
+the sky, visibility, wind, local precipitation, lightning and thunder.
+
 A scene has `schema` (`1`), a persistent `scene_id` and entities with unique,
 persistent string IDs, names and a `components` object.
 

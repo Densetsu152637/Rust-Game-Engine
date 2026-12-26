@@ -202,6 +202,7 @@ impl Runtime {
             }
             spawn(self.app.world_mut(), authored);
         }
+        super::weather::stop(self.app.world_mut());
         self.scene = scene;
         self.scene_revision += 1;
         self.geometry.borrow_mut().clear();

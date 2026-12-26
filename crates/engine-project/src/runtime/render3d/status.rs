@@ -38,7 +38,13 @@ impl Runtime {
             .get_resource::<RenderPipelineControl>()
             .map(|control| control.status.clone())
             .unwrap_or_default();
-        status.overrides = camera.effective_render_features();
+        status.overrides = if let Some(settings) = camera.weather {
+            let mut resolved = camera.clone();
+            weather::atmosphere(&mut resolved, settings, self.elapsed);
+            resolved.effective_render_features()
+        } else {
+            camera.effective_render_features()
+        };
         if fog_volumes::any_enabled(world) {
             status.overrides.entry(FOG_FEATURE.into()).or_insert(true);
         }
