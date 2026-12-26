@@ -1,12 +1,12 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "rt-guide-buffers",
       "text": "Matched diffuse and specular albedo, normal and roughness outputs and noisy lighting are available to reconstruction before denoising."
     },
     {
-      "done": false,
+      "done": true,
       "origin": "rt-guide-buffers",
       "text": "Check frame sizes, formats, resize and fallback without changing default rendering."
     }
@@ -35,6 +35,6 @@
   "security": false,
   "securityReason": "",
   "size": "few-medium",
-  "status": "in review",
+  "status": "done",
   "title": "Produce material guide buffers for ray reconstruction"
 }

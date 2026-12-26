@@ -5,15 +5,15 @@
 
 ## Overview
 
-Nodes: 203. Revision: 4.
+Nodes: 203. Revision: 6.
 
 | Status | Nodes |
 | ------ | ----- |
 | pending | 4 |
 | in progress | 2 |
-| in review | 6 |
+| in review | 5 |
 | blocked | 1 |
-| done | 188 |
+| done | 189 |
 | owner-deferred | 2 |
 
 Open gates: none.
@@ -172,7 +172,7 @@ Open gates: none.
 | dlss-linux-iq-validation | Linux FG packaging and image-quality validation | pr | few-medium | pending | dlss-fg-context-params, std-tooling |  |  |
 | dlss-ray-reconstruction | Integrate ray reconstruction into desktop rendering | pr | large | pending | dlss-rr-evaluate, rt-guide-buffers |  |  |
 | dlss-rr-evaluate | Evaluate ray reconstruction through the native NGX bridge | pr | large | pending | dlss-fg-context-params, std-dlss |  |  |
-| rt-guide-buffers | Produce material guide buffers for ray reconstruction | pr | few-medium | in review | std-render-rt |  | Densetsu152637/Rust-Game-Engine#210 |
+| rt-guide-buffers | Produce material guide buffers for ray reconstruction | pr | few-medium | done | std-render-rt |  | Densetsu152637/Rust-Game-Engine#210 |
 
 ## render-effects-followups
 
@@ -835,7 +835,7 @@ graph TD
   n132 --> n201
   n22 --> n202
   classDef done fill:#d4f4d4
-  class n0,n1,n2,n3,n4,n5,n6,n7,n8,n9,n10,n11,n12,n19,n20,n21,n22,n23,n24,n25,n26,n27,n28,n29,n30,n31,n32,n33,n34,n35,n37,n38,n39,n41,n42,n43,n44,n45,n46,n47,n48,n49,n51,n52,n54,n55,n56,n57,n58,n59,n60,n61,n62,n63,n64,n65,n66,n67,n68,n69,n70,n71,n72,n73,n74,n75,n78,n79,n80,n81,n82,n84,n85,n86,n88,n89,n90,n91,n92,n93,n94,n95,n96,n97,n98,n99,n100,n101,n102,n103,n104,n105,n106,n107,n108,n109,n110,n111,n112,n113,n114,n115,n117,n118,n119,n120,n121,n122,n123,n124,n125,n126,n127,n128,n129,n130,n131,n132,n133,n134,n135,n136,n137,n138,n139,n140,n141,n142,n143,n144,n145,n146,n147,n148,n149,n150,n151,n152,n153,n154,n155,n156,n157,n158,n159,n160,n161,n162,n163,n164,n165,n166,n167,n168,n169,n170,n171,n172,n173,n174,n175,n176,n177,n178,n179,n180,n181,n182,n183,n184,n185,n186,n187,n188,n189,n190,n191,n192,n193,n194,n195,n196,n197,n198,n199,n200,n201,n202 done
+  class n0,n1,n2,n3,n4,n5,n6,n7,n8,n9,n10,n11,n12,n19,n20,n21,n22,n23,n24,n25,n26,n27,n28,n29,n30,n31,n32,n33,n34,n35,n37,n38,n39,n41,n42,n43,n44,n45,n46,n47,n48,n49,n51,n52,n54,n55,n56,n57,n58,n59,n60,n61,n62,n63,n64,n65,n66,n67,n68,n69,n70,n71,n72,n73,n74,n75,n78,n79,n80,n81,n82,n83,n84,n85,n86,n88,n89,n90,n91,n92,n93,n94,n95,n96,n97,n98,n99,n100,n101,n102,n103,n104,n105,n106,n107,n108,n109,n110,n111,n112,n113,n114,n115,n117,n118,n119,n120,n121,n122,n123,n124,n125,n126,n127,n128,n129,n130,n131,n132,n133,n134,n135,n136,n137,n138,n139,n140,n141,n142,n143,n144,n145,n146,n147,n148,n149,n150,n151,n152,n153,n154,n155,n156,n157,n158,n159,n160,n161,n162,n163,n164,n165,n166,n167,n168,n169,n170,n171,n172,n173,n174,n175,n176,n177,n178,n179,n180,n181,n182,n183,n184,n185,n186,n187,n188,n189,n190,n191,n192,n193,n194,n195,n196,n197,n198,n199,n200,n201,n202 done
   classDef blocked fill:#f8d4d4
   class n13 blocked
 ```
@@ -1318,6 +1318,7 @@ Acceptance:
 > **Handoff notes:** none.
 > Revision 89dda9e2 passed 15 pacing tests, one native and two desktop offscreen tests on Windows with RTX 5080, driver 621.47 and SDK 310.9.16. Reflex and live display pacing still require separate validation.
 > After integration with runtime VSync at 4ee6a976, 17 pacing and swapchain tests and two desktop offscreen tests passed. Physical display timing remains unmeasured.
+> Merged as 74fae1b6 (#208). Remaining work concerns display validation and Reflex. The current wgpu HAL owns Vulkan swapchain creation and submission; the SDK headers alone cannot enable VK_NV_low_latency2.
 
 Acceptance:
 - [ ] the FG half of "RR and FG GPU tests on the RTX 5080" (FG pacing and lifetime GPU test, `cargo test -p engine-desktop --locked -- --include-ignored` run locally and recorded with the user present)
@@ -3136,7 +3137,7 @@ Acceptance:
 - Group: dlss-completion
 - Kind: pr
 - Size: few-medium
-- Status: in review
+- Status: done
 - Security: no
 - Depends on: `std-render-rt`
 - Aliases: none
@@ -3149,8 +3150,8 @@ Acceptance:
 > Merged in be412cc4 (#210) after all four hosted checks passed.
 
 Acceptance:
-- [ ] Matched diffuse and specular albedo, normal and roughness outputs and noisy lighting are available to reconstruction before denoising.
-- [ ] Check frame sizes, formats, resize and fallback without changing default rendering.
+- [x] Matched diffuse and specular albedo, normal and roughness outputs and noisy lighting are available to reconstruction before denoising.
+- [x] Check frame sizes, formats, resize and fallback without changing default rendering.
 
 ### runtime-perf: runtime query and extraction performance
 

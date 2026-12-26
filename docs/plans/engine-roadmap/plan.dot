@@ -84,7 +84,7 @@ digraph plan {
   "render-pipelining-core-split" [label="render-pipelining-core-split\ndone"];
   "render-pipelining-thread" [label="render-pipelining-thread\ndone"];
   "render-round2" [label="render-round2\ndone"];
-  "rt-guide-buffers" [label="rt-guide-buffers\nin review"];
+  "rt-guide-buffers" [label="rt-guide-buffers\ndone"];
   "runtime-perf" [label="runtime-perf\ndone"];
   "sim-ragdoll-joint-limits" [label="sim-ragdoll-joint-limits\ndone"];
   "simd-baseline" [label="simd-baseline\ndone"];
