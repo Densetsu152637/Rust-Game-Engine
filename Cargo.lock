@@ -2097,6 +2097,7 @@ dependencies = [
  "engine-project-sim",
  "engine-project-ui",
  "engine-project-world",
+ "engine-replay",
  "engine-script",
  "engine-terrain",
  "engine-text",

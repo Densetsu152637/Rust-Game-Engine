@@ -441,3 +441,70 @@ fn retained_extraction_reports_changed_copied_culled_and_drawn() {
         );
     }
 }
+
+fn check_rigid(runtime: &Runtime, mesh: Entity, copied: usize) {
+    let frame = runtime.extract_scene_frame().unwrap();
+    let bounds = runtime.retained_world_bounds(mesh);
+    assert_eq!(runtime.extraction_stats().copied, copied);
+    assert!(runtime.extraction_delta().upserted.contains(&mesh));
+    let reference = runtime.extract_scene_frame_from_scratch().unwrap();
+    assert_eq!(debug_of(&frame), debug_of(&reference));
+    assert_eq!(bounds, runtime.retained_world_bounds(mesh));
+    assert!(runtime.extraction_delta().reset);
+    assert_eq!(runtime.extraction_stats().copied, 4);
+}
+
+#[test]
+fn rigid_updates_track_parent_chains_and_recover_from_invalid_transforms() {
+    use engine_project::Parent;
+
+    let dir = project(4);
+    let mut runtime = runtime(&dir);
+    runtime.set_rigid_extraction(true);
+    runtime.extract_scene_frame().unwrap();
+    let mesh = entity(&runtime, "mesh-0");
+    let parent = entity(&runtime, "mesh-1");
+    let world = runtime.app_mut().world_mut();
+    world.entity_mut(mesh).insert(Parent("mesh-1".into()));
+    world.entity_mut(parent).insert(Parent("parent".into()));
+    check_rigid(&runtime, mesh, 1);
+    move_to(&mut runtime, "parent", [9000.0, 0.0, 0.0]);
+    check_rigid(&runtime, mesh, 0);
+    let world = runtime.app_mut().world_mut();
+    world.entity_mut(parent).remove::<Parent>();
+    check_rigid(&runtime, mesh, 1);
+    move_to(&mut runtime, "mesh-1", [f32::NAN, 0.0, 0.0]);
+    assert!(runtime.extract_scene_frame().is_err());
+    move_to(&mut runtime, "mesh-1", [10.0, 0.0, 0.0]);
+    check_rigid(&runtime, mesh, 0);
+}
+
+#[test]
+fn rigid_updates_refresh_culled_boxes_and_rebuild_changed_geometry() {
+    let dir = project(4);
+    let mut runtime = runtime(&dir);
+    runtime.extract_scene_frame().unwrap();
+    runtime.set_rigid_extraction(true);
+    let mesh = entity(&runtime, "mesh-1");
+    move_to(&mut runtime, "mesh-1", [9000.0, 0.0, 0.0]);
+    check_rigid(&runtime, mesh, 0);
+    move_to(&mut runtime, "mesh-1", [0.0; 3]);
+    let world = runtime.app_mut().world_mut();
+    world.get_mut::<Transform>(mesh).unwrap().scale = [2.0, -1.0, 1.0];
+    check_rigid(&runtime, mesh, 0);
+    runtime
+        .app_mut()
+        .world_mut()
+        .entity_mut(mesh)
+        .insert(GeometryOverride(strip(8, 2.0)));
+    check_rigid(&runtime, mesh, 1);
+    runtime.set_rigid_extraction(false);
+    move_to(&mut runtime, "mesh-1", [1.0; 3]);
+    check_rigid(&runtime, mesh, 1);
+    runtime.set_rigid_extraction(true);
+    runtime.app_mut().world_mut().despawn(mesh);
+    runtime.extract_scene_frame().unwrap();
+    assert_eq!(runtime.extraction_delta().removed, [mesh]);
+    assert_eq!(runtime.retained_world_bounds(mesh), None);
+    assert_matches_scratch(&runtime, "despawn after rigid update");
+}
