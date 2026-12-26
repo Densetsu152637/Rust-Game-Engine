@@ -2885,7 +2885,7 @@ Acceptance:
 - Depends on: none
 - Aliases: none
 - Repos: `Densetsu152637/Rust-Game-Engine`
-- Paths: `crates/engine-desktop/src/renderer`, `crates/engine-desktop/src/runner.rs`, `crates/engine-desktop/src/window`, `docs/rendering3d.md`
+- Paths: `crates/engine-desktop/src/renderer`, `crates/engine-desktop/src/runner`, `crates/engine-desktop/src/runner.rs`, `crates/engine-desktop/src/window`, `crates/engine-desktop/src/window.rs`, `docs/rendering3d.md`
 - PRs: none
 - Issues: none
 
