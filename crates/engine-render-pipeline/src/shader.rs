@@ -445,7 +445,7 @@ pub(crate) fn lit_surface_source(lit: &str, output: SurfaceOutput) -> Result<Str
             "    out.color = vec4<f32>(engine_material_indirect_specular(surface, v), 1.0);"
         }
         SurfaceOutput::Diffuse => {
-            "    if material.options.x > 0.5 { discard; }
+            "    if material.options.x > 0.5 { return EngineSurfaceMaterialOut(); }
     out.color = vec4<f32>(surface.albedo * (1.0 - surface.metallic), 1.0);"
         }
     });

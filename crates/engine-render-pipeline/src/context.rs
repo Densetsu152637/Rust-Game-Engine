@@ -300,7 +300,7 @@ impl<'a> FeatureContext<'a> {
 
     /// Render-size RGBA16F normal/roughness, specular F0 and diffuse
     /// albedo after the optional RT guide prepass. Absent when the normal
-    /// prepass is disabled or later decals would change the material.
+    /// prepass or opaque pass is disabled or later decals would change the material.
     pub fn rt_guides(&self) -> Option<&[Target; 3]> {
         self.io.targets.as_ref()?.rt_guides.as_ref()
     }

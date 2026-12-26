@@ -237,6 +237,8 @@ pub(crate) struct MeshRenderer {
     /// Legacy, native-indirect and lightmapped (native-indirect) programs.
     programs: [HashMap<String, Program>; ProgramVariant::SLOTS],
     next_program: u64,
+    /// Zero coverage for custom draws, using the legacy or indirect layout.
+    clear_guides: [Option<wgpu::RenderPipeline>; 2],
     shadow: wgpu::RenderPipeline,
     occluder_depth: wgpu::RenderPipeline,
     diagnostic: wgpu::RenderPipeline,

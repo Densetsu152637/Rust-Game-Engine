@@ -53,6 +53,7 @@ struct BatchInputs<'a, 'm> {
     meshes: &'a [SceneMesh<'m>],
     order: &'a [usize],
     keys: &'a [DrawKey],
+    guides: bool,
     programs: &'a [u64],
     reset_history: bool,
     visibility: Option<&'a [MeshVisibility]>,
@@ -122,6 +123,7 @@ impl MeshRenderer {
                 meshes,
                 order: &order,
                 keys: &keys,
+                guides,
                 programs: &programs,
                 reset_history,
                 visibility,
@@ -404,6 +406,7 @@ fn build_batches(
         meshes,
         order,
         keys,
+        guides,
         programs,
         reset_history,
         visibility,
@@ -421,7 +424,15 @@ fn build_batches(
         (0..split, Grouping::ByKey, false),
         (split..order.len(), Grouping::Consecutive, true),
     ] {
-        let group_input: Vec<(u64, u64)> = range.clone().map(|k| (keys[k].0, keys[k].1)).collect();
+        // A custom shader can reuse the exact built-in source and material
+        // slot. Keep those draws separate when they must clear guides.
+        let group_input: Vec<_> = range
+            .clone()
+            .map(|k| {
+                let custom = guides && meshes[order[k]].shader.is_some();
+                (keys[k].0, keys[k].1 | (u64::from(custom) << 32))
+            })
+            .collect();
         for (members, _) in group_keys(&group_input, grouping) {
             let first = members[0] + range.start;
             let start = instances.len() as u32;

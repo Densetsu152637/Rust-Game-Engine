@@ -610,9 +610,39 @@ fn reconstruction_matches_the_lit_material_and_tracks_the_render_size() -> Resul
         if size == SIZE {
             assert_eq!(h.pipeline.read_scene_hdr(view.id)?, baseline);
         }
-        view.features.set(names::NORMALS, false);
+    }
+    for disabled in [names::NORMALS, names::OPAQUE] {
+        let mut view = h.view(ViewId::MAIN, SIZE);
+        view.features.set(names::RT_GUIDES, true);
+        view.features.set(disabled, false);
         h.render(&view, &meshes, None)?;
         assert!(h.pipeline.targets(view.id).unwrap().rt_guides.is_none());
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a real GPU; reads coplanar guide coverage"]
+fn unsupported_coplanar_winners_clear_all_guides() -> Result<()> {
+    let mut h = Harness::new()?;
+    let mut view = h.view(ViewId::MAIN, SIZE);
+    view.features.set(names::RT_GUIDES, true);
+    let floor = pixel_of(&view, Vec3::new(-1.8, 0.0, 2.0));
+    for custom in [false, true] {
+        let lit = h.floor_mesh("a", 0.5, 0.25);
+        let mut winner = h.floor_mesh("b", 0.5, 0.25);
+        if custom {
+            // Same shader text and material slot, different coverage contract.
+            winner.shader = Some(LIT_WGSL);
+        } else {
+            winner.params.unlit = true;
+        }
+        h.render(&view, &[lit, winner], None)?;
+        let targets = h.pipeline.targets(view.id).unwrap();
+        for guide in targets.rt_guides.as_ref().unwrap() {
+            let image = readback::read_rgba16f(&h.gpu, &guide.texture)?;
+            assert_eq!(at(&image, floor), [0.0; 4], "custom={custom}");
+        }
     }
     Ok(())
 }

@@ -466,6 +466,16 @@ fn reconstruction_observes_only_successful_traces_and_stops_on_removal() {
     let frames: Vec<_> = receive.try_iter().collect();
     assert_eq!(frames.len(), 2);
     assert!(frames[0] < frames[1]);
+    let (mut hidden, _, _) = mirror_scene(true);
+    hidden
+        .camera3d
+        .as_mut()
+        .unwrap()
+        .camera
+        .render_features
+        .insert(engine_render_pipeline::names::OPAQUE.into(), false);
+    render(&mut renderer, &hidden, 1);
+    assert!(receive.try_recv().is_err());
     renderer
         .gpu_renderer()
         .unwrap()

@@ -110,6 +110,7 @@ impl ScenePipeline {
             // otherwise read the previous frame's decal texture.
             guides: resolved.is_enabled(names::RT_GUIDES)
                 && resolved.is_enabled(names::NORMALS)
+                && resolved.is_enabled(names::OPAQUE)
                 && !resolved.is_enabled(names::DECALS_MATERIAL),
         };
         let indirect = indirect.get(&view.id).map(|scene| scene.as_ref());

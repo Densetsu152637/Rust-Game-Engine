@@ -100,7 +100,7 @@ impl MeshRenderer {
     /// The opaque built-in lit batches through their surface-material
     /// pipelines (shaded normal, roughness, F0 and colour). Draws the
     /// same compacted instances as [`Self::draw_opaque`] when Hi-Z indirect
-    /// draws are active; custom-shader batches are skipped.
+    /// draws are active for SSR. Custom batches clear reconstruction coverage.
     pub fn draw_surface_material(
         &self,
         output: SurfaceOutput,
@@ -116,16 +116,19 @@ impl MeshRenderer {
         pass.set_bind_group(0, view, &[]);
         pass.set_bind_group(3, instances, &[]);
         let mut current = None;
+        let clear = self.clear_guides[usize::from(state.indirect)].as_ref();
         for (index, batch) in state.opaque.iter().enumerate() {
-            if !batch.lit {
-                continue;
-            }
-            let Some(pipeline) = self.surface_pipeline(batch.program, output) else {
-                continue;
+            let pipeline = match (batch.lit, output) {
+                (false, SurfaceOutput::Specular) => continue,
+                (false, SurfaceOutput::Diffuse) => clear.context("empty guide pipeline missing")?,
+                (true, _) => self
+                    .surface_pipeline(batch.program, output)
+                    .context("lit surface pipeline missing")?,
             };
-            if current != Some(batch.program) {
+            let key = (batch.program, batch.lit);
+            if current != Some(key) {
                 pass.set_pipeline(pipeline);
-                current = Some(batch.program);
+                current = Some(key);
             }
             self.bind_batch_material(pass, state, params, batch);
             if batch.lightmapped {

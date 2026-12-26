@@ -138,6 +138,30 @@ fn surface_material_pipeline(
     })
 }
 
+const CLEAR_GUIDES: &str = concat!(
+    include_str!("../../wgsl/hiz_depth.wgsl"),
+    "
+struct EmptyGuides {
+    @location(0) normal_roughness: vec4<f32>,
+    @location(1) specular: vec4<f32>,
+    @location(2) diffuse: vec4<f32>,
+}
+@fragment fn fs_main() -> EmptyGuides { return EmptyGuides(); }"
+);
+
+/// Custom shaders have no material contract. Rasterize the same geometry
+/// as the depth prepass so a later coplanar draw erases previous guides.
+fn clear_guide_pipeline(
+    device: &wgpu::Device,
+    layout: &wgpu::PipelineLayout,
+) -> Result<wgpu::RenderPipeline> {
+    let source = ShaderComposer::new().compose(CLEAR_GUIDES)?;
+    scoped(device, || {
+        let module = module(device, "engine empty guides", &source);
+        Ok(surface_material_pipeline(device, layout, &module, false))
+    })
+}
+
 /// Compile the surface-material variant of the built-in lit program.
 fn surface_program_pipeline(
     device: &wgpu::Device,
@@ -389,6 +413,7 @@ impl MeshRenderer {
             black_lightmap: None,
             programs: std::array::from_fn(|_| HashMap::new()),
             next_program: 1,
+            clear_guides: [None, None],
             shadow,
             occluder_depth,
             diagnostic,
@@ -418,6 +443,11 @@ impl MeshRenderer {
         } else {
             Some(&self.pipeline_layout)
         };
+        let clear = &mut self.clear_guides[usize::from(indirect)];
+        if variant.guides && source.is_some() && clear.is_none() {
+            let layout = layout.context("indirect material layout unavailable")?;
+            *clear = Some(clear_guide_pipeline(&gpu.device, layout)?);
+        }
         let prepare = |program: &mut Program| -> Result<()> {
             if source.is_none() {
                 let layout = layout.context("indirect material layout unavailable")?;
@@ -526,5 +556,16 @@ impl MeshRenderer {
     #[allow(dead_code)]
     pub fn shadow_layout(&self) -> &wgpu::BindGroupLayout {
         &self.shadow_layout
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn custom_coverage_uses_a_valid_depth_prepass_variant() {
+        let source = ShaderComposer::new().compose(CLEAR_GUIDES).unwrap();
+        crate::validate_wgsl(&source).unwrap();
     }
 }

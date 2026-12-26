@@ -621,8 +621,8 @@ metallic. Specular RGB is F0, interpolated from 0.04 to albedo by metallic.
 Alpha marks coverage in both. The third texture stores world normal XYZ and
 perceptual roughness in W. Background, custom shaders and unlit surfaces have
 zero coverage. Resizing replaces the targets. An incompatible size or format,
-a raster fallback, disabled normal prepass or material-changing decals suppress
-the callback. Those decals first become available in the later Opaque stage.
+a raster fallback, a disabled normal or opaque pass, or material-changing
+decals suppress the callback. Those decals first become available in the later Opaque stage.
 
 ### How the lit shader consumes the effects
 
