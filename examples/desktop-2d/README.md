@@ -112,7 +112,7 @@ assets/provenance.json records original fixture files. tools/generate_assets.py
 reproduces sprite/font PNG and WAV content with Python's standard library. The
 font covers printable ASCII, Ω and 十; it is not a universal font. Static checks
 verify paths, stable references, atlas bounds, PNG CRC/alpha and PCM16 headers.
-All fixture assets and Rust game code use the engine's license (MIT + No AI License).
+All fixture assets and Rust game code use the engine's license (AGPL + No AI License).
 
 The native audio backend is checked separately by engine-audio's explicit device
 test. This example's deterministic tests establish offline mixed output and voice
