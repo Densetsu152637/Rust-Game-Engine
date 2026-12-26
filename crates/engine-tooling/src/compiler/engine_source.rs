@@ -278,7 +278,13 @@ pub(super) fn normalize_git_url(url: &str) -> String {
         }
     }
     let text = text.trim_end_matches('/');
-    text.strip_suffix(".git").unwrap_or(text).to_owned()
+    // Existing games still use the pre-rename URL. Only alias the checkout
+    // comparison key, keeping the manifest spelling for Cargo's patch table.
+    match text.strip_suffix(".git").unwrap_or(text) {
+        "github.com/densetsu152637/rust-game-engine" => "github.com/densetsu152637/farwake-engine",
+        other => other,
+    }
+    .to_owned()
 }
 
 #[cfg(test)]
@@ -332,6 +338,7 @@ mod tests {
     fn git_urls_compare_across_spellings() {
         let canonical = "github.com/densetsu152637/farwake-engine";
         for spelling in [
+            "https://github.com/Densetsu152637/Rust-Game-Engine.git",
             "https://github.com/Densetsu152637/Farwake-Engine.git",
             "https://github.com/Densetsu152637/Farwake-Engine",
             "git@github.com:Densetsu152637/Farwake-Engine.git",
@@ -340,6 +347,10 @@ mod tests {
         ] {
             assert_eq!(normalize_git_url(spelling), canonical, "{spelling}");
         }
+        assert_ne!(
+            normalize_git_url("https://github.com/other/Rust-Game-Engine.git"),
+            canonical
+        );
         assert_ne!(
             normalize_git_url("https://github.com/other/Farwake-Engine.git"),
             canonical
