@@ -166,11 +166,11 @@ fn lights(changed: bool) -> LightList {
 
 fn gpu() -> BoxResult<GpuContext> {
     let mut options = WgpuOptions::default();
-    options.requirements.request(
-        DeviceFeatureRequest::new("hall").prefer(
+    options
+        .requirements
+        .request(DeviceFeatureRequest::new("hall").prefer(
             wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS,
-        ),
-    )?;
+        ))?;
     Ok(GpuContext::headless_with_options(&options)?)
 }
 
