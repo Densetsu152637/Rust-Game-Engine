@@ -9,6 +9,7 @@ mod crowds;
 mod morph;
 mod navigation;
 pub mod physics;
+pub mod region_lod;
 mod skinning;
 use engine_project_core::simulation::errors::{invalid, mapped};
 pub use engine_project_core::simulation::{
