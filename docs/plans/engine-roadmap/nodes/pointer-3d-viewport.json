@@ -18,7 +18,7 @@
   "id": "pointer-3d-viewport",
   "issues": [],
   "kind": "pr",
-  "notes": "Needed by Recursio-Game exact-pointer-picking (its gap E2). Today ActionFrame.pointer is in the 2D camera's letterboxed logical pixels, so a 3D ray is off by the letterbox bars.",
+  "notes": "Needed by Recursio-Game exact-pointer-picking (its gap E2). Today ActionFrame.pointer is in the 2D camera's letterboxed logical pixels, so a 3D ray is off by the letterbox bars.\nMerged to train/v0.11.0 as 4ffbd83d (#203) after independent review and four hosted checks. Startup and stale samples now yield no 3D pointer.",
   "paths": [
     "crates/engine-desktop/src/camera.rs",
     "crates/engine-desktop/src/input",

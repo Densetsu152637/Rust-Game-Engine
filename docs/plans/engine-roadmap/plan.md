@@ -9,9 +9,9 @@ Nodes: 203. Revision: 4.
 
 | Status | Nodes |
 | ------ | ----- |
-| pending | 5 |
-| in progress | 3 |
-| in review | 4 |
+| pending | 4 |
+| in progress | 2 |
+| in review | 6 |
 | blocked | 1 |
 | done | 188 |
 | owner-deferred | 2 |
@@ -168,11 +168,11 @@ Open gates: none.
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
 | dlss5-neural | DLSS 5 neural rendering | pr | large | blocked | dlss-linux-iq-validation, dlss-ray-reconstruction |  |  |
 | dlss-fg-context-params | FG-only context and evaluate parameters | pr | few-medium | pending | dlss-fg-presentation |  |  |
-| dlss-fg-presentation | DLSS frame-generation presentation | pr | large | in progress | render-pipelining-thread, render-round2, std-dlss |  | Densetsu152637/Rust-Game-Engine#208 |
+| dlss-fg-presentation | DLSS frame-generation presentation | pr | large | in review | render-pipelining-thread, render-round2, std-dlss |  | Densetsu152637/Rust-Game-Engine#208 |
 | dlss-linux-iq-validation | Linux FG packaging and image-quality validation | pr | few-medium | pending | dlss-fg-context-params, std-tooling |  |  |
 | dlss-ray-reconstruction | Integrate ray reconstruction into desktop rendering | pr | large | pending | dlss-rr-evaluate, rt-guide-buffers |  |  |
 | dlss-rr-evaluate | Evaluate ray reconstruction through the native NGX bridge | pr | large | pending | dlss-fg-context-params, std-dlss |  |  |
-| rt-guide-buffers | Produce material guide buffers for ray reconstruction | pr | few-medium | pending | std-render-rt |  |  |
+| rt-guide-buffers | Produce material guide buffers for ray reconstruction | pr | few-medium | in review | std-render-rt |  | Densetsu152637/Rust-Game-Engine#210 |
 
 ## render-effects-followups
 
@@ -1225,7 +1225,7 @@ Acceptance:
 - Group: dlss-completion
 - Kind: pr
 - Size: large
-- Status: blocked (no NVIDIA neural-rendering SDK or runtime access; user confirmed 2026-10-24)
+- Status: blocked (No official neural-rendering SDK, runtime or models available to the owner. The public NVIDIA DLSS repository checked at 9981c635 supplies SDK 310.9.16.)
 - Security: no
 - Depends on: `dlss-linux-iq-validation`, `dlss-ray-reconstruction`
 - Aliases: none
@@ -1290,7 +1290,7 @@ Acceptance:
 - Group: dlss-completion
 - Kind: pr
 - Size: large
-- Status: in progress
+- Status: in review
 - Security: no
 - Depends on: `render-pipelining-thread`, `render-round2`, `std-dlss`
 - Aliases: none
@@ -1316,6 +1316,8 @@ Acceptance:
 >   (done) supplied the temporal and HDR seams.
 > **Outcome:** pending.
 > **Handoff notes:** none.
+> Revision 89dda9e2 passed 15 pacing tests, one native and two desktop offscreen tests on Windows with RTX 5080, driver 621.47 and SDK 310.9.16. Reflex and live display pacing still require separate validation.
+> After integration with runtime VSync at 4ee6a976, 17 pacing and swapchain tests and two desktop offscreen tests passed. Physical display timing remains unmeasured.
 
 Acceptance:
 - [ ] the FG half of "RR and FG GPU tests on the RTX 5080" (FG pacing and lifetime GPU test, `cargo test -p engine-desktop --locked -- --include-ignored` run locally and recorded with the user present)
@@ -1353,6 +1355,7 @@ Acceptance:
 >   when the owner reinstates it).
 > **Outcome:** pending.
 > **Handoff notes:** none.
+> Docker Desktop on Windows exposed the RTX 5080 through nvidia-smi with --gpus all and graphics enabled. The Linux Vulkan loader reported no drivers and ERROR_INCOMPATIBLE_DRIVER. Native Linux NVIDIA Vulkan validation remains open.
 
 Acceptance:
 - [ ] packaging tests pass in CI (`cargo test -p engine-tooling --locked packaging`)
@@ -2063,6 +2066,7 @@ Acceptance:
 > **Paths:** `crates/engine-project-core/src/{rendering3d/lightmap_static.rs,schema/docs.rs}`, `crates/engine-project/src/runtime/render3d.rs`, `crates/engine-lightmap/src/{types.rs,bake/path.rs}`, `crates/engine-tooling/src/lightmap/{types,publish,clear}.rs`, `crates/engine-tooling/src/lightmap/collect/{light,digest}.rs`, tests
 > **Design:** docs/decisions/lightmap-baker.md. Optional: not part of the first version.
 > Windows offscreen rough_floor_matches_live_direct_light on e1d77731 passed. Each RGB channel measured live 0.69677734375 vs baked 0.6875 (1.3315% error, limit 5%). Adapter identity was not logged.
+> Merged to train/v0.11.0 as 41a75fbb (#207), including the mismatched-asset regression.
 
 Acceptance:
 - [ ] `cargo test -p engine-project -p engine-lightmap -p engine-tooling --locked` exits 0: light absent from the frame only when baked, back after `--clear`. Local GPU: baked and real-time direct light on a rough floor differ by <= 5%
@@ -2334,6 +2338,7 @@ Acceptance:
 > **Objective:** Match shared 3D edges with different UV2; conjugate-gradient fit per map; the setting stays off by default
 > **Paths:** `crates/engine-lightmap/{src/seams.rs,tests/seams.rs}`
 > **Design:** docs/decisions/lightmap-baker.md. Optional: not part of the first version.
+> Merged to train/v0.11.0 as 79b2a422 (#204) with world-space normal and split-chart regressions.
 
 Acceptance:
 - [ ] `cargo test -p engine-lightmap --test seams --locked` exits 0: mean seam difference falls by >= 80%; no texel becomes negative; hard-normal edges untouched
@@ -2897,6 +2902,7 @@ Acceptance:
 - Issues: none
 
 > Needed by Recursio-Game exact-pointer-picking (its gap E2). Today ActionFrame.pointer is in the 2D camera's letterboxed logical pixels, so a 3D ray is off by the letterbox bars.
+> Merged to train/v0.11.0 as 4ffbd83d (#203) after independent review and four hosted checks. Startup and stale samples now yield no 3D pointer.
 
 Acceptance:
 - [ ] ActionFrame gives game code the pointer in the 3D viewport together with that viewport's size.
@@ -2917,6 +2923,7 @@ Acceptance:
 - Issues: none
 
 > Needed by Recursio-Game stage-23 (settings menu, its backlog item B5). Today only the ENGINE_PRESENT_MODE environment variable selects the mode, at start.
+> Merged to train/v0.11.0 as f2dc9819 (#206). The combined swapchain and pacing tests passed on the integration branch for #208.
 
 Acceptance:
 - [ ] Game code or a saved player setting changes the present mode while the window is open, without a restart.
@@ -3129,14 +3136,17 @@ Acceptance:
 - Group: dlss-completion
 - Kind: pr
 - Size: few-medium
-- Status: pending
+- Status: in review
 - Security: no
 - Depends on: `std-render-rt`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-desktop/src/renderer/rt`, `crates/engine-desktop/src/renderer/rt.rs`, `crates/engine-render-pipeline/src`, `crates/engine-render-rt`, `docs/rendering-raytracing.md`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#210`
 - Issues: none
+
+> At 290f744e the two material guide GPU tests passed on RTX 5080 Vulkan driver 621.47, including resize and coplanar unsupported surfaces. The desktop trace observer test also passed. These tests exercise the producers independently of the NGX evaluation path.
+> Merged in be412cc4 (#210) after all four hosted checks passed.
 
 Acceptance:
 - [ ] Matched diffuse and specular albedo, normal and roughness outputs and noisy lighting are available to reconstruction before denoising.

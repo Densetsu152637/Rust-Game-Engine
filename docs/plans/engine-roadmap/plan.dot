@@ -16,7 +16,7 @@ digraph plan {
   "desktop-dx12-startup" [label="desktop-dx12-startup\ndone"];
   "dlss5-neural" [label="dlss5-neural\nblocked"];
   "dlss-fg-context-params" [label="dlss-fg-context-params\npending"];
-  "dlss-fg-presentation" [label="dlss-fg-presentation\nin progress"];
+  "dlss-fg-presentation" [label="dlss-fg-presentation\nin review"];
   "dlss-linux-iq-validation" [label="dlss-linux-iq-validation\npending"];
   "dlss-ray-reconstruction" [label="dlss-ray-reconstruction\npending"];
   "dlss-rr-evaluate" [label="dlss-rr-evaluate\npending"];
@@ -84,7 +84,7 @@ digraph plan {
   "render-pipelining-core-split" [label="render-pipelining-core-split\ndone"];
   "render-pipelining-thread" [label="render-pipelining-thread\ndone"];
   "render-round2" [label="render-round2\ndone"];
-  "rt-guide-buffers" [label="rt-guide-buffers\npending"];
+  "rt-guide-buffers" [label="rt-guide-buffers\nin review"];
   "runtime-perf" [label="runtime-perf\ndone"];
   "sim-ragdoll-joint-limits" [label="sim-ragdoll-joint-limits\ndone"];
   "simd-baseline" [label="simd-baseline\ndone"];

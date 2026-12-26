@@ -18,7 +18,7 @@
   "id": "present-mode-setting",
   "issues": [],
   "kind": "pr",
-  "notes": "Needed by Recursio-Game stage-23 (settings menu, its backlog item B5). Today only the ENGINE_PRESENT_MODE environment variable selects the mode, at start.",
+  "notes": "Needed by Recursio-Game stage-23 (settings menu, its backlog item B5). Today only the ENGINE_PRESENT_MODE environment variable selects the mode, at start.\nMerged to train/v0.11.0 as f2dc9819 (#206). The combined swapchain and pacing tests passed on the integration branch for #208.",
   "paths": [
     "crates/engine-desktop/src/renderer",
     "crates/engine-desktop/src/runner",

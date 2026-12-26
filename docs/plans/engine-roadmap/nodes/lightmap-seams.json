@@ -15,7 +15,7 @@
   "id": "lightmap-seams",
   "issues": [],
   "kind": "pr",
-  "notes": "**Objective:** Match shared 3D edges with different UV2; conjugate-gradient fit per map; the setting stays off by default\n**Paths:** `crates/engine-lightmap/{src/seams.rs,tests/seams.rs}`\n**Design:** docs/decisions/lightmap-baker.md. Optional: not part of the first version.",
+  "notes": "**Objective:** Match shared 3D edges with different UV2; conjugate-gradient fit per map; the setting stays off by default\n**Paths:** `crates/engine-lightmap/{src/seams.rs,tests/seams.rs}`\n**Design:** docs/decisions/lightmap-baker.md. Optional: not part of the first version.\nMerged to train/v0.11.0 as 79b2a422 (#204) with world-space normal and split-chart regressions.",
   "paths": [
     "crates/engine-lightmap/{src/seams.rs,tests/seams.rs}"
   ],

@@ -20,7 +20,7 @@
   "id": "rt-guide-buffers",
   "issues": [],
   "kind": "pr",
-  "notes": "",
+  "notes": "At 290f744e the two material guide GPU tests passed on RTX 5080 Vulkan driver 621.47, including resize and coplanar unsupported surfaces. The desktop trace observer test also passed. These tests exercise the producers independently of the NGX evaluation path.\nMerged in be412cc4 (#210) after all four hosted checks passed.",
   "paths": [
     "crates/engine-desktop/src/renderer/rt",
     "crates/engine-desktop/src/renderer/rt.rs",
@@ -28,11 +28,13 @@
     "crates/engine-render-rt",
     "docs/rendering-raytracing.md"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#210"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "few-medium",
-  "status": "pending",
+  "status": "in review",
   "title": "Produce material guide buffers for ray reconstruction"
 }
