@@ -1,6 +1,6 @@
 //! Compare unreserved Bevy reads with bounded admission on the same two workers.
 use bevy_tasks::{IoTaskPool, TaskPoolBuilder};
-use engine_cpu::io::{Priority, run, try_submit};
+use engine_cpu::io::{Job, Priority, try_submit};
 use engine_replay::{Conditions, Sample, Variant, compare};
 use std::fs::{self, File};
 use std::io::{Read, Write};
@@ -62,24 +62,29 @@ fn baseline(path: Arc<Fixture>, bytes: u64) -> (u64, Duration) {
     (sum + receive.recv().unwrap() + receive.recv().unwrap(), delay)
 }
 
+fn finish<T>(mut task: Job<T>) -> T {
+    loop {
+        if let Some(result) = task.try_take() {
+            return result.unwrap();
+        }
+        std::thread::yield_now();
+    }
+}
+
 fn candidate(path: Arc<Fixture>, bytes: u64) -> (u64, Duration) {
     let file = path.clone();
-    let mut bulk = try_submit(Priority::Background, bytes, move || {
+    let bulk = try_submit(Priority::Background, bytes, move || {
         read(&file.0, bytes) + read(&file.0, bytes)
     })
     .unwrap();
     let start = Instant::now();
-    let (sum, delay) = run(Priority::Urgent, VISIBLE, move || {
+    let visible = try_submit(Priority::Urgent, VISIBLE, move || {
         let delay = start.elapsed();
         (read(&path.0, VISIBLE), delay)
     })
     .unwrap();
-    loop {
-        if let Some(result) = bulk.try_take() {
-            return (sum + result.unwrap(), delay);
-        }
-        std::thread::yield_now();
-    }
+    let (sum, delay) = finish(visible);
+    (sum + finish(bulk), delay)
 }
 
 fn main() -> Result<(), String> {

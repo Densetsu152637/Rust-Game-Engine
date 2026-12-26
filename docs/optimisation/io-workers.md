@@ -10,7 +10,10 @@ Before CPU setup, the first submission creates two private Bevy I/O workers.
 After setup, new tasks use the configured `IoTaskPool` and its affinity and
 QoS hooks. Bootstrap workers can finish earlier work and remain idle for the
 process lifetime. The process keeps using the private pool if no global I/O
-pool is configured. Bevy owns execution order. There is no second work queue.
+pool is configured. When a host has already installed its own I/O pool,
+asynchronous tasks use it. Synchronous requests use the bootstrap workers
+because an unregistered host worker could otherwise wait on its own pool.
+Bevy owns execution order. There is no second work queue.
 A separate compute pool stays available while file operations block.
 
 | Class | Outstanding tasks | Declared window |

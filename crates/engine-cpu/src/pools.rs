@@ -20,6 +20,9 @@ use std::sync::{
 /// The mode whose plan built the pools in this process.
 static APPLIED: OnceLock<AffinityMode> = OnceLock::new();
 
+/// Only pools built here register their workers for same-pool synchronous calls.
+static PLANNED_IO: OnceLock<&'static TaskPool> = OnceLock::new();
+
 /// What [`init_task_pools`] did.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PoolReport {
@@ -63,9 +66,11 @@ pub fn init_task_pools(plan: &ThreadPlan) -> PoolReport {
         plan.async_compute.as_ref(),
         |f| AsyncComputeTaskPool::get_or_init(f).thread_num(),
     );
-    init_one(&mut report, "io", plan.io.as_ref(), |f| {
+    if init_one(&mut report, "io", plan.io.as_ref(), |f| {
         IoTaskPool::get_or_init(f).thread_num()
-    });
+    }) {
+        let _ = PLANNED_IO.set(IoTaskPool::get());
+    }
     let first = APPLIED.set(plan.requested).is_ok();
     if first && plan.main_thread != Pin::Free {
         match apply_pin(&plan.main_thread) {
@@ -84,9 +89,9 @@ fn init_one(
     name: &'static str,
     planned: Option<&PoolPlan>,
     get_or_init: impl FnOnce(&mut dyn FnMut() -> TaskPool) -> usize,
-) {
+) -> bool {
     let Some(planned) = planned else {
-        return;
+        return false;
     };
     let mut built = false;
     let existing = get_or_init(&mut || {
@@ -98,6 +103,7 @@ fn init_one(
     } else if let Some(mismatch) = pool_mismatch(name, existing, Some(planned)) {
         report.mismatches.push(mismatch);
     }
+    built
 }
 
 fn build(name: &'static str, planned: &PoolPlan) -> TaskPool {
@@ -128,10 +134,19 @@ fn build(name: &'static str, planned: &PoolPlan) -> TaskPool {
 /// Never claim Bevy's global slot before the affinity plan is known. Once
 /// configured, new work uses its workers, even if bootstrap reads are draining.
 pub(crate) fn disk_pool() -> Option<&'static TaskPool> {
-    static BOOTSTRAP: OnceLock<Option<TaskPool>> = OnceLock::new();
-    if let Some(pool) = IoTaskPool::try_get() {
-        return Some(pool);
+    match IoTaskPool::try_get() {
+        Some(pool) => Some(pool),
+        None => bootstrap(),
     }
+}
+
+/// An unregistered host worker cannot safely wait on the host's I/O pool.
+pub(crate) fn synchronous_pool() -> Option<&'static TaskPool> {
+    PLANNED_IO.get().copied().or_else(bootstrap)
+}
+
+fn bootstrap() -> Option<&'static TaskPool> {
+    static BOOTSTRAP: OnceLock<Option<TaskPool>> = OnceLock::new();
     BOOTSTRAP
         .get_or_init(|| {
             std::panic::catch_unwind(|| {

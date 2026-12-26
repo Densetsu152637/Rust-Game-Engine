@@ -1,6 +1,6 @@
 //! Bounded blocking I/O admission on persistent workers. Never submit from an audio callback.
 
-use crate::pools::disk_pool;
+use crate::pools::{disk_pool, synchronous_pool};
 use bevy_tasks::TaskPool;
 use std::cell::Cell;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -147,6 +147,15 @@ pub fn try_submit<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Result<Job<T>, IoError> {
     let pool = disk_pool().ok_or(IoError::Unavailable)?;
+    submit(pool, priority, bytes, work)
+}
+
+fn submit<T: Send + 'static>(
+    pool: &'static TaskPool,
+    priority: Priority,
+    bytes: u64,
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Result<Job<T>, IoError> {
     let permit = reserve(priority, bytes, pool)?;
     let (sender, receiver) = mpsc::sync_channel(1);
     let cancelled = Arc::new(AtomicBool::new(false));
@@ -192,7 +201,8 @@ pub fn run<T: Send + 'static>(
         let _permit = reserve(priority, bytes, pool)?;
         return execute(bytes, work);
     }
-    let mut job = try_submit(priority, bytes, work)?;
+    let pool = synchronous_pool().ok_or(IoError::Unavailable)?;
+    let mut job = submit(pool, priority, bytes, work)?;
     job.result
         .get_mut()
         .unwrap_or_else(PoisonError::into_inner)

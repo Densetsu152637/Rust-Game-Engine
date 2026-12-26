@@ -39,6 +39,14 @@ fn bootstrap_and_serial_io_leave_compute_free_and_charge_uncollected_results() {
     assert!(IoTaskPool::try_get().is_none());
     IoTaskPool::get_or_init(|| TaskPoolBuilder::new().num_threads(1).build());
     check_progress();
+    let (finished, response) = mpsc::channel();
+    IoTaskPool::get()
+        .spawn(async move {
+            let result = run(Priority::Urgent, 1, || 42);
+            finished.send(result).unwrap();
+        })
+        .detach();
+    assert_eq!(response.recv_timeout(TIMEOUT).unwrap(), Ok(42));
     let (send, receive) = mpsc::channel();
     let pending = try_submit(Priority::Urgent, CLASS_BYTES, move || {
         send.send(()).unwrap();
@@ -47,7 +55,11 @@ fn bootstrap_and_serial_io_leave_compute_free_and_charge_uncollected_results() {
     .unwrap();
     receive.recv_timeout(TIMEOUT).unwrap();
     // On one worker, completion of a second task proves the first has finished.
-    run(Priority::Background, 1, || ()).unwrap();
+    let (done, barrier) = mpsc::channel();
+    IoTaskPool::get()
+        .spawn(async move { done.send(()).unwrap() })
+        .detach();
+    barrier.recv_timeout(TIMEOUT).unwrap();
     assert!(matches!(
         try_submit(Priority::Urgent, 1, || ()),
         Err(IoError::Busy)
