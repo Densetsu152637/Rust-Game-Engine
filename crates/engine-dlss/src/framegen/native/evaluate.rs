@@ -61,7 +61,9 @@ impl FrameGenerator {
             || outputs.len() != frame.interpolation.count as usize
             || !(1..=MAX_BATCH).contains(&outputs.len())
         {
-            return Err(Error::InvalidInput("expected a complete DLSS-G pair".into()));
+            return Err(Error::InvalidInput(
+                "expected a complete DLSS-G pair".into(),
+            ));
         }
         self.enqueue(inputs, frame, outputs)
     }
@@ -212,7 +214,11 @@ impl FrameGenerator {
     /// submission. Also copies into `output`, which `generate` overwrites, so
     /// wgpu validates it (for example a texture from another device) before
     /// any native work. Failures here leave the generator usable.
-    fn stage_inputs(&self, inputs: &GenerationInputs<'_>, outputs: &[&wgpu::Texture]) -> Result<()> {
+    fn stage_inputs(
+        &self,
+        inputs: &GenerationInputs<'_>,
+        outputs: &[&wgpu::Texture],
+    ) -> Result<()> {
         let scope = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
         let mut encoder = self
             .device

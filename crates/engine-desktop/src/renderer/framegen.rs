@@ -110,6 +110,14 @@ impl PresentPacer {
         self.last_present = Some(now);
     }
 
+    /// A transient acquire miss breaks cadence, but the most recent image
+    /// still counts toward the output rate on this surface.
+    pub(crate) fn missed_real(&mut self) {
+        self.last = None;
+        self.interval = None;
+        self.spacing = Duration::ZERO;
+    }
+
     /// Forget timing after a pause so a stale interval is not reused.
     pub fn reset(&mut self) {
         *self = Self::default();
@@ -617,6 +625,22 @@ mod tests {
         assert_eq!(pacer.plan(now + ms(30), resized, 2, None), Duration::ZERO);
         assert_eq!(pacer.plan(now + ms(60), resized, 2, None), ms(15));
         assert_eq!(pacer.plan(now + ms(600), resized, 2, None), Duration::ZERO);
+    }
+
+    #[test]
+    fn real_timeout_preserves_the_last_generated_present_on_retry() {
+        let mut pacer = PresentPacer::default();
+        let surface = (640, 480, wgpu::PresentMode::Immediate);
+        let limit = std::num::NonZeroU32::new(100);
+        let ms = Duration::from_millis;
+        let generated = Instant::now() + ms(40);
+        pacer.plan(generated - ms(40), surface, 2, limit);
+        pacer.plan(generated, surface, 2, limit);
+        pacer.presented(generated);
+        pacer.missed_real();
+        let retry = generated + ms(1);
+        assert_eq!(pacer.plan(retry, surface, 2, limit), ms(10));
+        assert_eq!(pacer.deadline(retry, 0), generated + ms(10));
     }
 
     #[test]

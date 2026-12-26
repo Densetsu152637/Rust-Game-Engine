@@ -200,9 +200,10 @@ impl Swapchain {
                     continue;
                 }
                 let expires = self.pacer.expires_at(start, slot);
-                let result = self.present_with(renderer, owner, Some(expires), |renderer, view| {
-                    renderer.present_generated(index, view)
-                })?;
+                let result =
+                    self.present_with(renderer, owner, Some(expires), |renderer, view| {
+                        renderer.present_generated(index, view)
+                    })?;
                 match result {
                     Attempt::Expired => continue,
                     Attempt::Missed => {
@@ -224,7 +225,7 @@ impl Swapchain {
             if real {
                 self.pacer.presented(Instant::now());
             } else {
-                self.pacer.reset();
+                self.pacer.missed_real();
                 renderer.reset_temporal_history();
             }
             return Ok(real.then_some(stats));
@@ -252,6 +253,9 @@ impl Swapchain {
         }
         if result? == Attempt::Presented {
             self.pacer.presented(Instant::now());
+        } else {
+            self.pacer.missed_real();
+            renderer.reset_temporal_history();
         }
         Ok(stats)
     }

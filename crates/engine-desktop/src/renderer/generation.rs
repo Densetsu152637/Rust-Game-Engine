@@ -29,7 +29,9 @@ impl GpuRenderer {
     }
 
     pub(crate) fn generation_start(&self) -> std::time::Instant {
-        self.framegen.submitted.unwrap_or_else(std::time::Instant::now)
+        self.framegen
+            .submitted
+            .unwrap_or_else(std::time::Instant::now)
     }
 
     pub(crate) fn generation_slot(&self, index: usize) -> usize {
