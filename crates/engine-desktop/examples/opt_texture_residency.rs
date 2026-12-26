@@ -5,7 +5,7 @@ mod markings;
 #[path = "opt_texture_residency/scene.rs"]
 mod scene;
 
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use engine_desktop::{GpuContext, GpuRenderer, OffscreenTarget, RenderLimits, TextureResidencyStats};
 use engine_project::rendering3d::{CameraInstance3D, SceneRenderFrame};
 use engine_replay::{Conditions, Sample, Variant, compare};
@@ -68,11 +68,20 @@ impl Replay {
             .render_scene(&self.frame, &self.target.view, None)?;
         let pixels = self.target.read_rgba(&self.renderer.gpu)?;
         let stats = self.counters(draws.texture_uploads, phase)?;
+        let source = self.frame.meshes[usize::from(region)]
+            .texture
+            .as_ref()
+            .context("missing panel source")?;
+        let selected_mip = self
+            .renderer
+            .material_mip(source)
+            .context("focused panel lacks a texture binding")?;
         let mut hasher = DefaultHasher::new();
         (region, phase).hash(&mut hasher);
         let contrast = contrast(&pixels, self.target.info.width as usize);
         // Only settled close-ups should be pixel-identical to eager loading.
         if phase == 10 {
+            ensure!(selected_mip == 0, "focused panel still coarse");
             ensure!(contrast > 0, "empty close-up");
             pixels.hash(&mut hasher);
         }
@@ -86,11 +95,7 @@ impl Replay {
         };
         let observation = Observation {
             region,
-            selected_mip: if stats.sharp == 0 {
-                self.edge.ilog2() - 7
-            } else {
-                0
-            },
+            selected_mip,
             sharp_sources: stats.sharp,
             retiring_bytes: stats.retiring_bytes,
             horizontal_red_difference: contrast,

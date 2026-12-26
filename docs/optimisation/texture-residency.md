@@ -12,7 +12,10 @@ The cache keys immutable base colour, normal and metallic-roughness images
 by shared Arc identity. It keeps a separate, centre-sampled coarse mip
 (maximum edge 128) and streams complete rows of level zero for meshes
 covering at least half a viewport height by projected bounding diameter.
-Largest diameter wins, with stable draw order for ties. A missing authored
+A transformed bounding box outside any camera frustum plane keeps its
+coarse mip but cannot compete for detail. Largest visible diameter wins,
+with stable draw order for ties. Query `renderer.material_mip(&source)`
+for the last binding of an individual immutable source. A missing authored
 mip needs no additional file. Centre sampling can alias fine patterns.
 A new Arc invalidates old detail.
 

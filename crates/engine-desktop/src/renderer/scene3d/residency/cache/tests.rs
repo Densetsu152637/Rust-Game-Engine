@@ -118,6 +118,39 @@ fn projected_size_wins_and_shared_sources_are_charged_once() {
 }
 
 #[test]
+fn only_the_visible_panel_wins_detail_when_the_camera_turns() {
+    use super::super::detail_priority;
+    use engine_render_pipeline::{ViewData, ViewId, frustum_planes};
+    use glam::{Mat4, Quat, Vec3};
+
+    let gpu = Memory::default();
+    let mut cache = Cache::new(BASE + 2 * MIP, BASE + 2 * MIP).unwrap();
+    let behind = source(1);
+    let front = source(2);
+    let projection = glam::camera::rh::proj::directx::perspective(1.0, 1.0, 0.1, 10.0);
+    let bounds = (Vec3::new(-1., -1., 0.), Vec3::new(1., 1., 0.));
+    let mut step = |world| {
+        let view = ViewData::new(ViewId::MAIN, world, projection, [8, 8], [8, 8]).unwrap();
+        let planes = frustum_planes(view.clip_from_world());
+        let panels = [(&behind, 0.25), (&front, -2.)];
+        let mut requests = panels.map(|(source, z)| {
+            let model = Mat4::from_translation(Vec3::Z * z);
+            Request {
+                source,
+                fraction: detail_priority(&view, &planes, model, bounds),
+            }
+        });
+        cache.update(&gpu, &mut requests).unwrap();
+        [cache.mip(address(&behind)), cache.mip(address(&front))]
+    };
+    assert_eq!(step(Mat4::IDENTITY), [Some(1), Some(0)]);
+    let turned = Mat4::from_quat(Quat::from_rotation_y(std::f32::consts::PI));
+    assert_eq!(step(turned), [Some(1), Some(1)]);
+    gpu.0.store(true, Ordering::Release);
+    assert_eq!(step(turned), [Some(0), Some(1)]);
+}
+
+#[test]
 fn invalid_and_insufficient_budgets_fail_before_upload() {
     let gpu = Memory::default();
     let texture = source(7);

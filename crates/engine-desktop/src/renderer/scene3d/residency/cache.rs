@@ -71,6 +71,16 @@ impl<T> Cache<T> {
         })
     }
 
+    pub(super) fn mip(&self, key: usize) -> Option<u32> {
+        let entry = self.entries.get(&key)?;
+        if entry.sharp().is_some() {
+            return Some(0);
+        }
+        let [width, height] = coarse_size(&entry.source);
+        let full = entry.source.width.max(entry.source.height);
+        Some(full.ilog2() - width.max(height).ilog2())
+    }
+
     pub(super) fn selected(&self, key: usize) -> &T {
         let entry = &self.entries[&key];
         entry.sharp().unwrap_or(&entry.coarse)
