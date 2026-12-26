@@ -17,6 +17,7 @@ pub(super) struct TraceRequest<'a> {
     pub(super) frame: &'a FrameInputs,
     pub(super) view: &'a ViewData,
     pub(super) normals: &'a wgpu::TextureView,
+    pub(super) guides: Option<&'a [wgpu::Texture; 3]>,
     pub(super) motion: &'a wgpu::TextureView,
     pub(super) screen: &'a [wgpu::TextureView; 4],
 }
@@ -33,25 +34,18 @@ impl Shared {
             frame,
             view,
             normals,
+            guides,
             motion,
             screen,
         } = request;
-        #[allow(clippy::expect_used)] // Invariant: `hardware_blocker` checked it.
-        let rt = self.rt.clone().expect("checked by hardware_blocker");
+        let rt = self.rt.as_ref().ok_or("RT device missing")?;
         let Some(Ok(kernels)) = &self.kernels else {
             return Err("RT kernels missing".into());
         };
-        #[allow(clippy::expect_used)] // Invariant: `hardware_blocker` checked it.
-        let scene = self.scene.as_ref().expect("checked by hardware_blocker");
-        #[allow(clippy::expect_used)] // Invariant: `hardware_blocker` checked it.
-        let materials = self
-            .materials
-            .as_ref()
-            .expect("checked by hardware_blocker");
-        #[allow(clippy::expect_used)] // Invariant: passes are prepared.
-        let passes = self.passes.as_ref().expect("prepared");
-        #[allow(clippy::expect_used)] // Invariant: `encode` created it.
-        let targets = self.views.get_mut(&view.id).expect("created by encode");
+        let scene = self.scene.as_ref().ok_or("RT scene missing")?;
+        let materials = self.materials.as_ref().ok_or("RT materials missing")?;
+        let passes = self.passes.as_ref().ok_or("RT passes missing")?;
+        let targets = self.views.get_mut(&view.id).ok_or("RT targets missing")?;
         let size = targets.size;
         let gbuffer = RtGBuffer {
             world_position: &targets.position.view,
@@ -75,9 +69,26 @@ impl Shared {
                 eye,
             },
         )?;
+        if let (Some(observer), Some([normal_roughness, specular, diffuse])) =
+            (&mut self.observer, guides)
+        {
+            let inputs = engine_render_rt::ReconstructionInputs {
+                view: view.id.0,
+                frame: frame.serial,
+                size,
+                effect: effect.rt(),
+                noisy: &targets.outputs[index].texture,
+                diffuse,
+                specular,
+                normal_roughness,
+            };
+            if inputs.is_compatible() {
+                observer(encoder, inputs);
+            }
+        }
         let denoised_view = if traced.denoise {
             denoise_signal(
-                &rt,
+                rt,
                 &mut targets.denoisers[index],
                 encoder,
                 &DenoiserInputs {

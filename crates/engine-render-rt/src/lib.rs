@@ -37,6 +37,7 @@ mod denoiser;
 mod device;
 mod error;
 mod gi;
+mod guides;
 mod kernel;
 mod layout;
 mod limits;
@@ -57,6 +58,7 @@ pub use denoiser::{Denoiser, DenoiserInputs, DenoiserSignal};
 pub use device::{RtDevice, RtInitOptions, StandaloneOptions};
 pub use error::RtError;
 pub use gi::{DiffuseGiKernel, GiInputs};
+pub use guides::{ReconstructionInputs, ReconstructionObserver};
 pub use kernel::{RtGBuffer, RtLighting, RtScalarFormat};
 pub use layout::{GpuGeometryData, GpuInstanceData, ProbeHit, ProbeRay};
 pub use limits::{

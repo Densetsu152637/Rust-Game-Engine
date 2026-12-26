@@ -6,7 +6,7 @@ use engine_render_rt::Denoiser;
 use wgpu::util::DeviceExt;
 
 pub(super) struct Tex {
-    pub(super) _texture: wgpu::Texture,
+    pub(super) texture: wgpu::Texture,
     pub(super) view: wgpu::TextureView,
 }
 
@@ -28,10 +28,7 @@ fn texture(device: &wgpu::Device, label: &str, size: [u32; 2], format: wgpu::Tex
         view_formats: &[],
     });
     let view = texture.create_view(&Default::default());
-    Tex {
-        _texture: texture,
-        view,
-    }
+    Tex { texture, view }
 }
 
 #[repr(C)]

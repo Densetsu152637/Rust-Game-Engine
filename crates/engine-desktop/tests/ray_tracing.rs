@@ -442,6 +442,40 @@ fn mirror_scene(rt: bool) -> (SceneRenderFrame, (u32, u32), (u32, u32)) {
 
 #[test]
 #[ignore = "requires a Vulkan adapter with ray query"]
+fn reconstruction_observes_only_successful_traces_and_stops_on_removal() {
+    let (scene, _, _) = mirror_scene(true);
+    let mut renderer = rt_renderer();
+    let (send, receive) = std::sync::mpsc::channel();
+    let observer: engine_render_rt::ReconstructionObserver = Box::new(move |_, inputs| {
+        assert!(inputs.is_compatible());
+        assert_eq!(inputs.size, [SIZE; 2]);
+        assert_eq!(inputs.effect, engine_render_rt::RtEffect::Reflections);
+        send.send(inputs.frame).unwrap();
+    });
+    let mut fallback = plain_renderer();
+    fallback
+        .gpu_renderer()
+        .unwrap()
+        .set_reconstruction_observer(Some(Box::new(|_, _| panic!("raster signal"))));
+    render(&mut fallback, &scene, 1);
+    renderer
+        .gpu_renderer()
+        .unwrap()
+        .set_reconstruction_observer(Some(observer));
+    render(&mut renderer, &scene, 2);
+    let frames: Vec<_> = receive.try_iter().collect();
+    assert_eq!(frames.len(), 2);
+    assert!(frames[0] < frames[1]);
+    renderer
+        .gpu_renderer()
+        .unwrap()
+        .set_reconstruction_observer(None);
+    render(&mut renderer, &scene, 1);
+    assert!(receive.try_recv().is_err());
+}
+
+#[test]
+#[ignore = "requires a Vulkan adapter with ray query"]
 fn a_mirror_floor_reflects_the_box_only_when_reflections_are_traced() {
     let mut renderer = rt_renderer();
     let (scene, reflecting, empty) = mirror_scene(true);

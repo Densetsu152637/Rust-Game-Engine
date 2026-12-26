@@ -211,6 +211,7 @@ const COLOR_USAGE: wgpu::TextureUsages = wgpu::TextureUsages::RENDER_ATTACHMENT
 /// | `normals` | `Rgba16Float` | attachment, sampled, copy src | after the Prepass stage when a running feature needs normals |
 /// | `motion` | `Rg16Float` | attachment, sampled, copy src | after the Prepass stage when a feature or the host needs motion |
 /// | `screen_lighting` | `Rgba16Float` x 4 | attachment, sampled, storage, copy | when a running feature needs screen lighting ([`ScreenLighting`]) |
+/// | `rt_guides` | `Rgba16Float` x 3 | attachment, sampled, copy src | after `engine.prepass.rt_guides` when compatible with the view |
 /// | decal material (internal) | `Rgba16Float`, 2 layers | attachment, sampled | written before the opaque pass while `engine.decals.material` runs |
 /// | `surface_material` | `Rgba16Float` x 3 | attachment, sampled, copy src | written in the OpaqueEffects stage (after Opaque and Sky, before `engine.ssr`) while `engine.ssr` runs ([`SurfaceMaterial`]) |
 pub struct FrameTargets {
