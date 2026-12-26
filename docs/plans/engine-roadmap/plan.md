@@ -9,11 +9,11 @@ Nodes: 204. Revision: 7.
 
 | Status | Nodes |
 | ------ | ----- |
-| pending | 1 |
+| pending | 0 |
 | in progress | 0 |
 | in review | 2 |
 | blocked | 2 |
-| done | 196 |
+| done | 197 |
 | owner-deferred | 3 |
 
 Open gates: none.
@@ -170,9 +170,9 @@ Open gates: none.
 | dlss-fg-context-params | FG-only context and evaluate parameters | pr | few-medium | done | dlss-fg-presentation |  | Densetsu152637/Rust-Game-Engine#211 |
 | dlss-fg-presentation | DLSS frame-generation presentation | pr | large | done | render-pipelining-thread, render-round2, std-dlss |  | Densetsu152637/Rust-Game-Engine#208 |
 | dlss-linux-iq-validation | Linux FG packaging and image-quality validation | pr | few-medium | blocked | dlss-fg-context-params, std-tooling |  | Densetsu152637/Rust-Game-Engine#212 |
-| dlss-ray-reconstruction | Integrate ray reconstruction into desktop rendering | pr | large | pending | dlss-rr-evaluate, rt-guide-buffers |  |  |
+| dlss-ray-reconstruction | Integrate ray reconstruction into desktop rendering | pr | large | in review | dlss-rr-evaluate, rt-guide-buffers |  | Densetsu152637/Rust-Game-Engine#215 |
 | dlss-reflex | Enable NVIDIA Reflex when wgpu supports low-latency swapchain creation | pr | large | owner-deferred | dlss-fg-presentation |  |  |
-| dlss-rr-evaluate | Evaluate ray reconstruction through the native NGX bridge | pr | large | in review | dlss-fg-context-params, std-dlss |  | Densetsu152637/Rust-Game-Engine#213 |
+| dlss-rr-evaluate | Evaluate ray reconstruction through the native NGX bridge | pr | large | done | dlss-fg-context-params, std-dlss |  | Densetsu152637/Rust-Game-Engine#213 |
 | rt-guide-buffers | Produce material guide buffers for ray reconstruction | pr | few-medium | done | std-render-rt |  | Densetsu152637/Rust-Game-Engine#210 |
 
 ## render-effects-followups
@@ -838,7 +838,7 @@ graph TD
   n133 --> n202
   n23 --> n203
   classDef done fill:#d4f4d4
-  class n0,n1,n2,n3,n4,n5,n6,n7,n8,n9,n10,n11,n12,n14,n15,n20,n21,n22,n23,n24,n25,n26,n27,n28,n29,n30,n31,n32,n33,n34,n35,n36,n38,n39,n40,n41,n42,n43,n44,n45,n46,n47,n48,n49,n50,n51,n52,n53,n55,n56,n57,n58,n59,n60,n61,n62,n63,n64,n65,n66,n67,n68,n69,n70,n71,n72,n73,n74,n75,n76,n77,n78,n79,n80,n81,n82,n83,n84,n85,n86,n87,n88,n89,n90,n91,n92,n93,n94,n95,n96,n97,n98,n99,n100,n101,n102,n103,n104,n105,n106,n107,n108,n109,n110,n111,n112,n113,n114,n115,n116,n118,n119,n120,n121,n122,n123,n124,n125,n126,n127,n128,n129,n130,n131,n132,n133,n134,n135,n136,n137,n138,n139,n140,n141,n142,n143,n144,n145,n146,n147,n148,n149,n150,n151,n152,n153,n154,n155,n156,n157,n158,n159,n160,n161,n162,n163,n164,n165,n166,n167,n168,n169,n170,n171,n172,n173,n174,n175,n176,n177,n178,n179,n180,n181,n182,n183,n184,n185,n186,n187,n188,n189,n190,n191,n192,n193,n194,n195,n196,n197,n198,n199,n200,n201,n202,n203 done
+  class n0,n1,n2,n3,n4,n5,n6,n7,n8,n9,n10,n11,n12,n14,n15,n19,n20,n21,n22,n23,n24,n25,n26,n27,n28,n29,n30,n31,n32,n33,n34,n35,n36,n38,n39,n40,n41,n42,n43,n44,n45,n46,n47,n48,n49,n50,n51,n52,n53,n55,n56,n57,n58,n59,n60,n61,n62,n63,n64,n65,n66,n67,n68,n69,n70,n71,n72,n73,n74,n75,n76,n77,n78,n79,n80,n81,n82,n83,n84,n85,n86,n87,n88,n89,n90,n91,n92,n93,n94,n95,n96,n97,n98,n99,n100,n101,n102,n103,n104,n105,n106,n107,n108,n109,n110,n111,n112,n113,n114,n115,n116,n118,n119,n120,n121,n122,n123,n124,n125,n126,n127,n128,n129,n130,n131,n132,n133,n134,n135,n136,n137,n138,n139,n140,n141,n142,n143,n144,n145,n146,n147,n148,n149,n150,n151,n152,n153,n154,n155,n156,n157,n158,n159,n160,n161,n162,n163,n164,n165,n166,n167,n168,n169,n170,n171,n172,n173,n174,n175,n176,n177,n178,n179,n180,n181,n182,n183,n184,n185,n186,n187,n188,n189,n190,n191,n192,n193,n194,n195,n196,n197,n198,n199,n200,n201,n202,n203 done
   classDef blocked fill:#f8d4d4
   class n13,n16 blocked
 ```
@@ -1373,16 +1373,17 @@ Acceptance:
 - Group: dlss-completion
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: in review
 - Security: no
 - Depends on: `dlss-rr-evaluate`, `rt-guide-buffers`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-desktop/src/renderer`, `docs/dlss.md`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#215`
 - Issues: none
 
 > Consume guide buffers and native evaluation, retain the default denoiser fallback, and reset history on discontinuity.
+> Opt-in desktop integration requests Ray Reconstruction instead of Super Resolution. Frame Generation is disabled on that device. Missing guides or evaluation failure restore conventional rendering.
 
 Acceptance:
 - [ ] Unsupported systems keep the default denoiser and report the reason.
@@ -1412,7 +1413,7 @@ Acceptance:
 - Group: dlss-completion
 - Kind: pr
 - Size: large
-- Status: in review
+- Status: done
 - Security: no
 - Depends on: `dlss-fg-context-params`, `std-dlss`
 - Aliases: none
@@ -1423,10 +1424,11 @@ Acceptance:
 
 > Native Windows RTX 5080 verification on 0fdb930b completed three evaluations at 853 by 480 to 1280 by 720. Native SR and FG regression tests and five library tests passed.
 > At ef5b55fd the RTX 5080 returned native reset flags true, false, true. An unrelated queue was rejected, as was a destroyed input.
+> Merged as 4b795816 (#213). Native tests cover unsupported vendors and the missing DLSSD runtime. The final Clippy fix groups the same 16 matrix values into four rows.
 
 Acceptance:
-- [ ] Use the official NGX headers and validate input guides, dimensions, lifetime and reset.
-- [ ] Report unsupported hardware and missing runtime explicitly in tests.
+- [x] Use the official NGX headers and validate input guides, dimensions, lifetime and reset.
+- [x] Report unsupported hardware and missing runtime explicitly in tests.
 
 ### dxc-third-party-notices: complete the licence notices shipped with dxcompiler.dll
 

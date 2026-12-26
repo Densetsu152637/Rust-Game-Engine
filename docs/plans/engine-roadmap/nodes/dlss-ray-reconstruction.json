@@ -21,16 +21,18 @@
   "id": "dlss-ray-reconstruction",
   "issues": [],
   "kind": "pr",
-  "notes": "Consume guide buffers and native evaluation, retain the default denoiser fallback, and reset history on discontinuity.",
+  "notes": "Consume guide buffers and native evaluation, retain the default denoiser fallback, and reset history on discontinuity.\nOpt-in desktop integration requests Ray Reconstruction instead of Super Resolution. Frame Generation is disabled on that device. Missing guides or evaluation failure restore conventional rendering.",
   "paths": [
     "crates/engine-desktop/src/renderer",
     "docs/dlss.md"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#215"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "large",
-  "status": "pending",
+  "status": "in review",
   "title": "Integrate ray reconstruction into desktop rendering"
 }

@@ -18,9 +18,9 @@ digraph plan {
   "dlss-fg-context-params" [label="dlss-fg-context-params\ndone"];
   "dlss-fg-presentation" [label="dlss-fg-presentation\ndone"];
   "dlss-linux-iq-validation" [label="dlss-linux-iq-validation\nblocked"];
-  "dlss-ray-reconstruction" [label="dlss-ray-reconstruction\npending"];
+  "dlss-ray-reconstruction" [label="dlss-ray-reconstruction\nin review"];
   "dlss-reflex" [label="dlss-reflex\nowner-deferred"];
-  "dlss-rr-evaluate" [label="dlss-rr-evaluate\nin review"];
+  "dlss-rr-evaluate" [label="dlss-rr-evaluate\ndone"];
   "dxc-third-party-notices" [label="dxc-third-party-notices\ndone"];
   "editor-open-project" [label="editor-open-project\ndone"];
   "engine-facade" [label="engine-facade\ndone"];
