@@ -136,7 +136,7 @@ const DISABLE_SENTINEL: [u8; DISABLE_SIZE as usize] = [0xff; DISABLE_SIZE as usi
 /// A thread-confined NGX DLSS Frame Generation feature with private native
 /// resources. Every evaluation copies caller inputs into private textures,
 /// records NGX, copies the generated frame into the caller's texture, then
-/// submits and waits. Presentation and pacing remain the caller's job.
+/// retains the batch until flag readback completes. Presentation and pacing remain the caller's job.
 /// Size, format or HUD-less changes require a new generator.
 #[must_use]
 pub struct FrameGenerator {
@@ -146,6 +146,7 @@ pub struct FrameGenerator {
     targets: [Target; 5],
     disable: wgpu::Buffer,
     readback: wgpu::Buffer,
+    pending: Option<evaluate::Pending>,
     options: FrameGenerationOptions,
     status: FrameGenerationStatus,
     failure: Option<Error>,

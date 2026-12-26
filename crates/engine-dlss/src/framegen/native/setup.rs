@@ -87,6 +87,7 @@ impl FrameGenerator {
             targets,
             disable,
             readback,
+            pending: None,
             options,
             status,
             failure: None,

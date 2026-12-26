@@ -147,6 +147,35 @@ impl FrameGenerator {
     pub fn status(&self) -> &crate::FrameGenerationStatus {
         match *self {}
     }
+    /// No generator exists without the SDK.
+    ///
+    /// # Errors
+    ///
+    /// Unreachable on this build.
+    pub fn submit_pair(
+        &mut self,
+        _: &crate::GenerationInputs<'_>,
+        _: &crate::GenerationFrame,
+        _: &[&wgpu::Texture],
+    ) -> Result<()> {
+        match *self {}
+    }
+    /// No generator exists without the SDK.
+    ///
+    /// # Errors
+    ///
+    /// Unreachable on this build.
+    pub fn poll_pair(&mut self) -> Result<Option<Vec<crate::Generated>>> {
+        match *self {}
+    }
+    /// No generator exists without the SDK.
+    ///
+    /// # Errors
+    ///
+    /// Unreachable on this build.
+    pub fn wait_pair(&mut self) -> Result<Vec<crate::Generated>> {
+        match *self {}
+    }
     /// Cannot be called: no generator exists.
     ///
     /// # Errors

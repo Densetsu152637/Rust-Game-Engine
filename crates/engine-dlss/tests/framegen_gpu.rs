@@ -204,6 +204,23 @@ fn generates_real_dlss_interpolated_frame() {
         "reset output must be the current frame"
     );
 
+    let reset = frame(true, Interpolation::default());
+    let before = generator.status().evaluated_frames;
+    generator
+        .submit_pair(&inputs, &reset, &[&scene.output])
+        .expect("queue reset");
+    assert_eq!(generator.status().evaluated_frames, before);
+    assert!(matches!(
+        generator.submit_pair(&inputs, &reset, &[&scene.output]),
+        Err(Error::InvalidInput(_))
+    ));
+    let flags = match generator.poll_pair().expect("poll reset") {
+        Some(flags) => flags,
+        None => generator.wait_pair().expect("complete reset"),
+    };
+    assert_eq!(flags, [Generated::NoHistory]);
+    assert_eq!(generator.status().evaluated_frames, before + 1);
+
     scene.output.destroy();
     let error = generator
         .evaluate(
