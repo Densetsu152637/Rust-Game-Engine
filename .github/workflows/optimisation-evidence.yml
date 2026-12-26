@@ -1,0 +1,94 @@
+name: Optimisation evidence
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/optimisation-evidence.yml
+      - scripts/ci/opt_evidence*
+  workflow_dispatch:
+    inputs:
+      software_vulkan:
+        description: Include software Vulkan correctness checks
+        type: boolean
+        default: true
+  pull_request:
+    branches: [main, 'train/**']
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - .github/workflows/optimisation-evidence.yml
+      - scripts/ci/opt_evidence*
+
+permissions:
+  contents: read
+
+concurrency:
+  group: >-
+    ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ startsWith(github.base_ref, 'train/') && github.event.action == 'ready_for_review' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  collect:
+    if: >-
+      github.event_name == 'push' ||
+      github.event_name == 'workflow_dispatch' ||
+      (startsWith(github.base_ref, 'train/') && github.event.action != 'ready_for_review') ||
+      (github.base_ref == 'main' && !github.event.pull_request.draft)
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        group: [simulation, scenes, world, lavapipe]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    env:
+      CARGO_BUILD_JOBS: "3"
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_RELEASE_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      GROUP: ${{ matrix.group }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Select evidence
+        id: select
+        if: matrix.group != 'lavapipe' || github.event_name != 'workflow_dispatch' || inputs.software_vulkan
+        run: echo 'selected=true' >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        if: steps.select.outputs.selected == 'true'
+        with:
+          persist-credentials: false
+      - name: Check evidence parser and scripts
+        if: steps.select.outputs.selected == 'true'
+        run: |
+          bash -n scripts/ci/opt_evidence.sh
+          bash scripts/ci/opt_evidence.sh check-log-names
+          python3 scripts/ci/opt_evidence_test.py
+      - name: Prepare Linux runner
+        if: steps.select.outputs.selected == 'true'
+        timeout-minutes: 8
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            pkg-config libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev \
+            libx11-dev libxcursor-dev libxi-dev libxrandr-dev libxcb1-dev libxcb-shm0-dev \
+            clang wayland-protocols libwayland-bin libvulkan-dev vulkan-tools mesa-vulkan-drivers time
+          bash scripts/ci/install-toolchain.sh
+          df -h .
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: steps.select.outputs.selected == 'true'
+        with:
+          cache-targets: "false"
+          save-if: "false"
+      - name: Run bounded evidence group
+        if: steps.select.outputs.selected == 'true'
+        timeout-minutes: 95
+        run: bash scripts/ci/opt_evidence.sh "$GROUP"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.select.outputs.selected == 'true' }}
+        with:
+          name: optimisation-${{ matrix.group }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 7
