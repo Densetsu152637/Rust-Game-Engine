@@ -139,13 +139,13 @@ impl GpuSkin {
         {
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
                 label: Some("skin pose"),
-                timestamp_writes: queries
-                    .as_ref()
-                    .map(|query_set| wgpu::ComputePassTimestampWrites {
+                timestamp_writes: queries.as_ref().map(|query_set| {
+                    wgpu::ComputePassTimestampWrites {
                         query_set,
                         beginning_of_pass_write_index: Some(0),
                         end_of_pass_write_index: Some(1),
-                    }),
+                    }
+                }),
             });
             pass.set_pipeline(&self.pipeline);
             pass.set_bind_group(0, &group, &[]);
@@ -199,7 +199,9 @@ fn pack_vertices(input: SkinInput<'_>) -> Option<Vec<Vertex>> {
                 || !total.is_finite()
                 || total <= 1e-6
                 || weights.iter().any(|&w| w < 0.)
-                || joints.iter().any(|&j| usize::from(j) >= input.matrices.len())
+                || joints
+                    .iter()
+                    .any(|&j| usize::from(j) >= input.matrices.len())
             {
                 return None;
             }
