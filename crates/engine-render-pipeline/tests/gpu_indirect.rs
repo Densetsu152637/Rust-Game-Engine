@@ -2,7 +2,7 @@
 //! Run explicitly on a real adapter with --ignored --test-threads=1 --nocapture.
 use engine_render_pipeline::BoxResult as Result;
 use engine_render_pipeline::{GpuContext, indirect::*, readback::read_rgba16f};
-use engine_render_wgpu::WgpuOptions;
+use engine_render_wgpu::{WgpuBackends, WgpuOptions};
 
 fn environment() -> EnvironmentData {
     let mips = (0..3)
@@ -28,8 +28,19 @@ fn environment() -> EnvironmentData {
 }
 
 fn gpu() -> Result<GpuContext> {
-    let gpu = GpuContext::headless_with_options(&WgpuOptions::default())?;
-    eprintln!("indirect resource adapter: {:?}", gpu.adapter.get_info());
+    let expected = std::env::var_os("ENGINE_PARITY_DEVICE");
+    let mut options = WgpuOptions::default();
+    if expected.is_some() {
+        options.backends = WgpuBackends::Vulkan;
+    }
+    let gpu = GpuContext::headless_with_options(&options)?;
+    let info = gpu.adapter.get_info();
+    eprintln!("indirect resource adapter: {info:?}");
+    if let Some(name) = expected {
+        assert_eq!(info.backend, wgpu::Backend::Vulkan);
+        assert_eq!(info.device_type, wgpu::DeviceType::Cpu);
+        assert_eq!(info.name, name.into_string().unwrap());
+    }
     check_capabilities(&gpu)?;
     Ok(gpu)
 }
@@ -214,6 +225,7 @@ fn sample_cube_view(gpu: &GpuContext, resources: &GpuIndirectResources) -> Resul
         .slice(..)
         .get_mapped_range()
         .map_err(|e| format!("cube sample readback: {e:?}"))?;
+    assert_eq!(mapped.len(), bytes as usize, "incomplete cube readback");
     for (index, pixel) in mapped.as_chunks::<16>().0.iter().enumerate() {
         let actual: [f32; 4] = std::array::from_fn(|c| {
             f32::from_le_bytes(pixel[c * 4..c * 4 + 4].try_into().unwrap())

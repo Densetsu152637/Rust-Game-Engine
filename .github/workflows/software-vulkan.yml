@@ -1,0 +1,80 @@
+name: Software Vulkan
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/software-vulkan.yml
+      - scripts/ci/software-vulkan.sh
+      - crates/engine-desktop/tests/backend_parity.rs
+      - crates/engine-desktop/tests/backend_parity/software_images.rs
+      - crates/engine-render-pipeline/tests/gpu_indirect.rs
+      - crates/engine-render-rt/src/software_vulkan.rs
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_INCREMENTAL: "0"
+      WGPU_BACKEND: vulkan
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: Check measurement script syntax
+        run: bash -n scripts/ci/software-vulkan.sh
+      - name: Prepare Linux runner
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            pkg-config libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev \
+            libx11-dev libxcursor-dev libxi-dev libxrandr-dev libxcb1-dev libxcb-shm0-dev \
+            clang wayland-protocols libwayland-bin libvulkan-dev vulkan-tools mesa-vulkan-drivers time
+          bash scripts/ci/install-toolchain.sh
+      - name: Build probe binaries once
+        id: probes
+        env:
+          ENGINE_BUILD_VULKAN_PROBES: "1"
+        run: |
+          cargo test --locked --no-run -p engine-desktop -p engine-render-pipeline \
+            --test backend_parity --test gpu_indirect
+          cargo test --locked --no-run -p engine-render-rt --lib
+      - name: Measure Mesa Lavapipe
+        run: bash scripts/ci/software-vulkan.sh lavapipe
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        if: ${{ !cancelled() && steps.probes.outcome == 'success' }}
+        id: source
+        with:
+          repository: google/vrooom
+          ref: 3bfc62c3486a3b49153dcc4c8bd8ceecf47d2ac7
+          path: vrooom
+          persist-credentials: false
+      - name: Build and measure VROOOM
+        if: ${{ !cancelled() && steps.source.outcome == 'success' }}
+        run: bash scripts/ci/software-vulkan.sh vrooom
+      - name: Compare every scene across drivers
+        if: ${{ !cancelled() && steps.probes.outcome == 'success' }}
+        run: |
+          if [[ -f evidence/lavapipe/pixels-complete && -f evidence/vrooom/pixels-complete ]]; then
+            bash scripts/ci/software-vulkan.sh compare
+          else
+            echo '::warning::Incomplete pixel trials. See the failed driver step.'
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: software-vulkan
+          path: evidence/
+          retention-days: 7
+          if-no-files-found: error

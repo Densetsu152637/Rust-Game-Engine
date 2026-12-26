@@ -49,7 +49,7 @@ The crate opts out of the workspace `unsafe_code = "forbid"` table (as `engine-d
 - **What wgpu requires** (`wgpu-types` 30.0.1, `tokens.rs`, `# Safety`): the caller
   acknowledges that experimental APIs may contain UB-causing bugs reachable from safe calls,
   and agrees to report such bugs upstream. There is no other precondition.
-- **How the crate meets it:** the token is created only by `RtFeatureRequest::for_adapter`,
+- **How the crate meets it:** in production only `RtFeatureRequest::for_adapter` creates the token,
   only for a Vulkan adapter exposing `EXPERIMENTAL_RAY_QUERY`, and the request adds no
   other `EXPERIMENTAL_*` feature, so a renderer that merges it gains no other experimental
   API. The token is active from device creation, so the self-test itself builds
@@ -57,6 +57,10 @@ The crate opts out of the workspace `unsafe_code = "forbid"` table (as `engine-d
   (no `RtDevice`, `RtScene`, kernel or scene bind group exists before it passes). wgpu is
   pinned to `=30.0.1`; every mesh, instance, limit and kernel input is validated at the
   crate boundary before reaching wgpu; GPU errors and device loss demote the status.
+- **Software Vulkan test**: The [CI probe](software-vulkan.md) checks the Vulkan
+  backend, named CPU device and ray-query feature before enabling that one feature
+  with the same token. It checks a known hit and miss, then runs the full self-test
+  where its seven storage buffers fit. It never creates an `RtDevice`.
 - **Reporting:** a suspected wgpu bug found through this crate is reported to
   gfx-rs/wgpu with a reproduction before any workaround lands.
 
