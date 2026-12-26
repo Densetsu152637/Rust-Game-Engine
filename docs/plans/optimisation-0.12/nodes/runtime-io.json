@@ -14,6 +14,11 @@
       "done": false,
       "origin": "runtime-io",
       "text": "Run an integrated audit with thread attribution for startup, scene and cache reads, saves and slot deletion. Prove workers are reused in steady state."
+    },
+    {
+      "done": false,
+      "origin": "runtime-io",
+      "text": "Attribute cold cache fill, writes, atomic renames and pressure eviction deletes to persistent workers in the integrated audit."
     }
   ],
   "aliases": [],

@@ -686,6 +686,7 @@ Acceptance:
 - [ ] Inventory runtime disk paths. Move saves, loads, scene reads and other gameplay file I/O onto warm workers with bounded queues and nonblocking completion.
 - [ ] Verify ordered atomic writes, cancellation, error propagation, shutdown and frame responsiveness under contention. Document synchronous tooling and explicit blocking compatibility boundaries.
 - [ ] Run an integrated audit with thread attribution for startup, scene and cache reads, saves and slot deletion. Prove workers are reused in steady state.
+- [ ] Attribute cold cache fill, writes, atomic renames and pressure eviction deletes to persistent workers in the integrated audit.
 
 ### save-slots: Delete local save slots safely with recovery copies
 
