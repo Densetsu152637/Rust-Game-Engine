@@ -137,6 +137,10 @@ pub fn decode_mesh(bytes: &[u8]) -> Result<Mesh> {
 /// `project.file.too_large` or `project.file.io` when the file cannot be read.
 pub fn load_texture(path: &Path) -> Result<Texture> {
     let bytes = read_bounded(path, 128 * 1024 * 1024)?;
+    decode_texture(&bytes)
+}
+
+pub(super) fn decode_texture(bytes: &[u8]) -> Result<Texture> {
     if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         let mut reader =
             image::ImageReader::with_format(std::io::Cursor::new(bytes), image::ImageFormat::Png);
@@ -155,7 +159,7 @@ pub fn load_texture(path: &Path) -> Result<Texture> {
             pixels: image.into_raw(),
         });
     }
-    let source = std::str::from_utf8(&bytes)
+    let source = std::str::from_utf8(bytes)
         .map_err(|_| Error::new("asset.texture.invalid", "Expected PNG or PPM P3"))?;
     let mut tokens = source
         .lines()

@@ -2144,6 +2144,7 @@ dependencies = [
  "engine-network",
  "engine-pcg",
  "engine-physics",
+ "engine-replay",
  "engine-script",
  "engine-sequencer",
  "engine-streaming",
