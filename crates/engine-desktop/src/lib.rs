@@ -55,6 +55,7 @@ mod present_timing;
 mod renderer;
 mod runner;
 mod shader;
+pub mod skin_compute;
 mod window;
 
 pub use backend::*;

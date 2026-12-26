@@ -10,6 +10,8 @@ mod morph;
 mod navigation;
 pub mod physics;
 pub mod region_lod;
+/// Optional deformation backend and pose history.
+pub mod skin_compute;
 mod skinning;
 use engine_project_core::simulation::errors::{invalid, mapped};
 pub use engine_project_core::simulation::{

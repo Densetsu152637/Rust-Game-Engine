@@ -1,11 +1,11 @@
 use super::morph::EvaluatedMorphWeights;
+use super::skin_compute::{PoseCache, PreviousSkin, SkinCompute, SkinInput, SkinSource};
 use super::*;
 use crate::{
     GeometryOverride,
     content::{Mesh, Vertex},
     model_import::ModelDocument,
 };
-use engine_animation::skin_vertices;
 use engine_assets::{ChannelValues, ImportedMorphPrimitive, ImportedPrimitive, ImportedSkin};
 use std::sync::Arc;
 
@@ -26,6 +26,9 @@ struct BoundSkin {
     skin: Option<ImportedSkin>,
     morph: Option<ImportedMorphPrimitive>,
     defaults: Vec<f32>,
+    inputs: Arc<SkinSource>,
+    applied: Option<Vec<f32>>,
+    poses: PoseCache,
     output: Option<Arc<Mesh>>,
 }
 type Request = (Entity, Option<SkinBinding>, Option<MorphWeights>);
@@ -130,6 +133,14 @@ fn bind_primitive(
         .cloned()
         .unwrap_or_else(|| morph.as_ref().map_or_else(Vec::new, |m| m.weights.clone()));
     Ok(BoundSkin {
+        inputs: Arc::new(SkinSource {
+            positions: Vec::new(),
+            normals: Vec::new(),
+            joints: source.vertices.iter().filter_map(|v| v.joints).collect(),
+            weights: source.vertices.iter().filter_map(|v| v.weights).collect(),
+        }),
+        applied: None,
+        poses: PoseCache::default(),
         config,
         targets,
         source,
@@ -178,6 +189,7 @@ fn remove_output(world: &mut World, owner: Entity, binding: &BoundSkin) {
         if owns {
             entity.remove::<GeometryOverride>();
         }
+        entity.remove::<PreviousSkin>();
         entity.remove::<EvaluatedMorphWeights>();
     }
 }
@@ -291,7 +303,6 @@ impl Skins {
         }
         Ok(())
     }
-    #[allow(clippy::expect_used)] // Invariant: `bind_primitive` checked joints and weights.
     pub fn evaluate(&mut self, world: &mut World) -> Result<()> {
         for (&owner, binding) in &mut self.bindings {
             if world.get::<GeometryOverride>(owner).is_some_and(|current| {
@@ -328,9 +339,13 @@ impl Skins {
                 };
                 weights = morph::sample(channel, binding.defaults.len(), time)?;
             }
-            let (mut positions, mut normals) =
-                morph::deform(&binding.source, binding.morph.as_ref(), &weights)?;
-            if let Some(skin) = &binding.skin {
+            let (positions, normals) = if let Some(skin) = &binding.skin {
+                if binding.applied.as_deref() != Some(weights.as_slice()) {
+                    let pose = morph::deform(&binding.source, binding.morph.as_ref(), &weights)?;
+                    let inputs = Arc::make_mut(&mut binding.inputs);
+                    (inputs.positions, inputs.normals) = pose;
+                    binding.applied = Some(weights.clone());
+                }
                 let globals = binding
                     .targets
                     .iter()
@@ -340,39 +355,37 @@ impl Skins {
                     })
                     .collect::<Result<Vec<_>>>()?;
                 let matrices = skin_palette(skin, &globals, binding.config.node)?;
-                let joints: Vec<_> = binding
-                    .source
+
+                let input = SkinInput {
+                    source: &binding.inputs,
+                    matrices: &matrices,
+                };
+                match world.get_resource::<SkinCompute>() {
+                    Some(backend) => backend.evaluate(input)?,
+                    None => input.cpu()?,
+                }
+            } else {
+                morph::deform(&binding.source, binding.morph.as_ref(), &weights)?
+            };
+            let mut entity = world.entity_mut(owner);
+            entity.remove::<PreviousSkin>();
+            let source = &binding.source;
+            let mesh = binding.poses.update(&positions, &normals, || Mesh {
+                vertices: source
                     .vertices
                     .iter()
-                    .map(|v| v.joints.expect("validated joints"))
-                    .collect();
-                let skin_weights: Vec<_> = binding
-                    .source
-                    .vertices
-                    .iter()
-                    .map(|v| v.weights.expect("validated weights"))
-                    .collect();
-                (positions, normals) =
-                    skin_vertices(&positions, &normals, &joints, &skin_weights, &matrices)
-                        .map_err(mapped)?;
-            }
-            let mesh = Arc::new(Mesh {
-                normals: normals.iter().map(|n| n.to_array()).collect(),
-                uv2: Vec::new(),
-                vertices: binding
-                    .source
-                    .vertices
-                    .iter()
-                    .zip(positions)
-                    .map(|(source, position)| Vertex {
-                        position: position.to_array(),
-                        uv: source.uv0.unwrap_or([0.; 2]),
-                        color: source.color.unwrap_or([1.; 4]),
+                    .map(|vertex| Vertex {
+                        position: vertex.position,
+                        uv: vertex.uv0.unwrap_or([0.; 2]),
+                        color: vertex.color.unwrap_or([1.; 4]),
                     })
                     .collect(),
-                indices: binding.source.indices.clone(),
-            });
-            let mut entity = world.entity_mut(owner);
+                indices: source.indices.clone(),
+                ..Mesh::default()
+            })?;
+            if let Some(previous) = binding.poses.previous() {
+                entity.insert(PreviousSkin(previous));
+            }
             entity.insert(GeometryOverride(mesh.clone()));
             if binding.config.morphed {
                 entity.insert(EvaluatedMorphWeights(weights));

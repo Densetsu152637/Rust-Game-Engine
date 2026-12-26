@@ -3,6 +3,7 @@
 pub mod physics;
 
 pub use engine_project_sim::simulation::region_lod;
+pub use engine_project_sim::simulation::skin_compute;
 pub use engine_project_sim::simulation::{
     AnimationGraphPlayer, AnimationPlayer, BakeInput, BakeSettings, BodyMaterial, ClipDocument,
     ClipTrack, CombineRule, CompoundPart2D, CompoundPart3D, CrowdAgent, EvaluatedMorphWeights,
