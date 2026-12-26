@@ -267,15 +267,17 @@ the shadowing of the static meshes, so a room gets sky light only through its wi
 light of the static suns, reddened by the air as in the game. Nothing needs to be set for this.
 
 - **The suns** are the first four enabled `DirectionalLight`s by entity ID, as in the game. All of them light the
-  baked sky, also one without `LightmapStatic`; the mark only decides whether its bounced light is baked.
+  baked sky, including suns without `LightmapStatic`. Marking a sun bakes its bounced light.
+  With `"bake": "all"` the baker also samples the sun at each receiver. The runtime then leaves
+  that sun out of frames using the published maps, so it no longer lights the live atmosphere.
 - **A sun that moves in the game** (a day and night cycle) leaves the maps with the sky of the scene file. Bake with
   `--sky realtime`, and do not mark the sun. Then the sky stays live, but nothing in the scene shades it.
 - **The altitude** is that of the camera in the scene file. It matters over hundreds of metres, not over a few. A
   change of the camera's height makes the bake stale; other moves of the camera do not.
 - **Several cameras** should have the same atmosphere. The bake uses that of one camera and warns about each
   camera with other settings or another height (`lightmap.warning.atmosphere`).
-- **Clouds** are not in the maps. Their shadows stay live and dim only the direct sun; the baked bounce and
-  the baked sky do not darken under a cloud. Fog and aerial perspective are live too.
+- **Clouds** are absent from the maps. Their shadows dim only live direct sunlight. Baked direct
+  light, bounces and sky light stay unchanged under a cloud. Fog and aerial perspective are live too.
 - With a global environment in the `indirect` asset, or with `"engine.atmosphere.lighting": false` in
   `render_features`, the sky of the atmosphere does not light surfaces in the game, so it is not baked either. The suns
   are still reddened.

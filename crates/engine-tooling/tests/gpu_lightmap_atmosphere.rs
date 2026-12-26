@@ -258,6 +258,11 @@ fn published_light_leaves_the_frame_until_clear() -> Result<()> {
     // Maps alone never suppress a light. The missing publication must invalidate the cache.
     let path = root.join("scene.json");
     let mut scene: Value = serde_json::from_slice(&std::fs::read(&path)?)?;
+    scene["baked_lights"]["asset"] = json!("other-lightmaps");
+    std::fs::write(&path, scene.to_string())?;
+    let mismatched = extract(&manifest)?;
+    ensure!(mismatched.indirect.is_some() && mismatched.lights.len() == 1);
+
     let fields = scene.as_object_mut().context("scene")?;
     ensure!(fields.remove("baked_lights").is_some());
     std::fs::write(&path, scene.to_string())?;
