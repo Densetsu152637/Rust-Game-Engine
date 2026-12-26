@@ -6,8 +6,6 @@ use crate::{Error, Result};
 
 #[cfg(ngx_available)]
 pub(crate) mod native;
-#[cfg(any(ngx_available, test))]
-mod runtime;
 #[cfg(ngx_available)]
 pub use native::FrameGenerator;
 

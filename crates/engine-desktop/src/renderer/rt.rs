@@ -55,6 +55,17 @@ impl super::GpuRenderer {
     }
 }
 
+#[cfg(feature = "dlss")]
+impl RtHost {
+    pub(super) fn next_serial(&self) -> u64 {
+        self.serial + 1
+    }
+
+    pub(super) fn reconstruct(&self, observer: Option<engine_render_rt::ReconstructionObserver>) {
+        shared::lock(&self.shared).reconstruction = observer;
+    }
+}
+
 const SHADER: &str = include_str!("rt.wgsl");
 
 /// Feature names of the RT lighting tier (Prepass stage, disabled by

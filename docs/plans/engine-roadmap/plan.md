@@ -5,16 +5,16 @@
 
 ## Overview
 
-Nodes: 203. Revision: 4.
+Nodes: 204. Revision: 7.
 
 | Status | Nodes |
 | ------ | ----- |
-| pending | 5 |
-| in progress | 3 |
-| in review | 4 |
-| blocked | 1 |
-| done | 188 |
-| owner-deferred | 2 |
+| pending | 0 |
+| in progress | 0 |
+| in review | 0 |
+| blocked | 2 |
+| done | 199 |
+| owner-deferred | 3 |
 
 Open gates: none.
 
@@ -148,7 +148,7 @@ Open gates: none.
 
 | ID | Title | Kind | Size | Status | Depends on | Security | PRs |
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
-| std-perf-extraction-profile | extraction benchmark and release profile | pr | few-medium | in progress | std-perf-render, std-project-split-logic |  | Densetsu152637/Rust-Game-Engine#139, Densetsu152637/Rust-Game-Engine#202 |
+| std-perf-extraction-profile | extraction benchmark and release profile | pr | few-medium | done | std-perf-render, std-project-split-logic |  | Densetsu152637/Rust-Game-Engine#139, Densetsu152637/Rust-Game-Engine#202 |
 | std-perf-render | render benchmarks and measured render changes | pr | large | done | std-render-pipeline-lints, std-render-post-hiz |  | Densetsu152637/Rust-Game-Engine#100 |
 
 ## render-pipelining
@@ -167,12 +167,13 @@ Open gates: none.
 | ID | Title | Kind | Size | Status | Depends on | Security | PRs |
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
 | dlss5-neural | DLSS 5 neural rendering | pr | large | blocked | dlss-linux-iq-validation, dlss-ray-reconstruction |  |  |
-| dlss-fg-context-params | FG-only context and evaluate parameters | pr | few-medium | pending | dlss-fg-presentation |  |  |
-| dlss-fg-presentation | DLSS frame-generation presentation | pr | large | in progress | render-pipelining-thread, render-round2, std-dlss |  | Densetsu152637/Rust-Game-Engine#208 |
-| dlss-linux-iq-validation | Linux FG packaging and image-quality validation | pr | few-medium | pending | dlss-fg-context-params, std-tooling |  |  |
-| dlss-ray-reconstruction | Integrate ray reconstruction into desktop rendering | pr | large | pending | dlss-rr-evaluate, rt-guide-buffers |  |  |
-| dlss-rr-evaluate | Evaluate ray reconstruction through the native NGX bridge | pr | large | pending | dlss-fg-context-params, std-dlss |  |  |
-| rt-guide-buffers | Produce material guide buffers for ray reconstruction | pr | few-medium | pending | std-render-rt |  |  |
+| dlss-fg-context-params | FG-only context and evaluate parameters | pr | few-medium | done | dlss-fg-presentation |  | Densetsu152637/Rust-Game-Engine#211 |
+| dlss-fg-presentation | DLSS frame-generation presentation | pr | large | done | render-pipelining-thread, render-round2, std-dlss |  | Densetsu152637/Rust-Game-Engine#208 |
+| dlss-linux-iq-validation | Linux FG packaging and image-quality validation | pr | few-medium | blocked | dlss-fg-context-params, std-tooling |  | Densetsu152637/Rust-Game-Engine#212 |
+| dlss-ray-reconstruction | Integrate ray reconstruction into desktop rendering | pr | large | done | dlss-rr-evaluate, rt-guide-buffers |  | Densetsu152637/Rust-Game-Engine#215 |
+| dlss-reflex | Enable NVIDIA Reflex when wgpu supports low-latency swapchain creation | pr | large | owner-deferred | dlss-fg-presentation |  |  |
+| dlss-rr-evaluate | Evaluate ray reconstruction through the native NGX bridge | pr | large | done | dlss-fg-context-params, std-dlss |  | Densetsu152637/Rust-Game-Engine#213 |
+| rt-guide-buffers | Produce material guide buffers for ray reconstruction | pr | few-medium | done | std-render-rt |  | Densetsu152637/Rust-Game-Engine#210 |
 
 ## render-effects-followups
 
@@ -311,7 +312,7 @@ No nodes.
 | lightmap-atlas | UV2 checks, atlas, texels, dilation | pr | large | done | lightmap-core |  | Densetsu152637/Rust-Game-Engine#168 |
 | lightmap-atmosphere | Atmosphere sky and attenuated sun | pr | few-medium | done | lightmap-cli-mcp |  | Densetsu152637/Rust-Game-Engine#181 |
 | lightmap-authoring | LightmapStatic component | pr | few-medium | done | none |  | Densetsu152637/Rust-Game-Engine#165 |
-| lightmap-baked-lights | Fully baked static lights | pr | few-medium | in progress | lightmap-cli-mcp |  | Densetsu152637/Rust-Game-Engine#207 |
+| lightmap-baked-lights | Fully baked static lights | pr | few-medium | done | lightmap-cli-mcp |  | Densetsu152637/Rust-Game-Engine#207 |
 | lightmap-bvh-extract | Shared BVH, math and sampling crate | pr | few-medium | done | lightmap-core |  | Densetsu152637/Rust-Game-Engine#167 |
 | lightmap-cli-mcp | CLI, MCP, package warning, guide | pr | large | done | lightmap-collect, lightmap-publish, lightmap-trace | yes | Densetsu152637/Rust-Game-Engine#178 |
 | lightmap-collect | Project scene to bake input, input hash | pr | large | done | lightmap-authoring, lightmap-core | yes | Densetsu152637/Rust-Game-Engine#171 |
@@ -321,10 +322,10 @@ No nodes.
 | lightmap-editor | Bake action with progress and cancel | pr | few-medium | done | lightmap-cli-mcp |  | Densetsu152637/Rust-Game-Engine#182 |
 | lightmap-gpu-validation | Rendered bake against the path tracer | pr | few-medium | done | lightmap-cli-mcp |  | Densetsu152637/Rust-Game-Engine#179 |
 | lightmap-publish | States, transactional publish, clear | pr | large | done | lightmap-core | yes | Densetsu152637/Rust-Game-Engine#172 |
-| lightmap-seams | Least-squares seam fit | pr | few-medium | in review | lightmap-trace |  | Densetsu152637/Rust-Game-Engine#204 |
+| lightmap-seams | Least-squares seam fit | pr | few-medium | done | lightmap-trace |  | Densetsu152637/Rust-Game-Engine#204 |
 | lightmap-trace | CPU path-traced bake | pr | large | done | lightmap-atlas, lightmap-bvh-extract |  | Densetsu152637/Rust-Game-Engine#175 |
 | lightmap-unwrap | Generated UV2 as a new mesh asset | pr | few-medium | done | lightmap-cli-mcp |  | Densetsu152637/Rust-Game-Engine#186 |
-| software-vulkan | Compare headless CPU Vulkan drivers on hosted Linux | pr | few-medium | in review | none |  | Densetsu152637/Rust-Game-Engine#205 |
+| software-vulkan | Compare headless CPU Vulkan drivers on hosted Linux | pr | few-medium | done | none |  | Densetsu152637/Rust-Game-Engine#205 |
 | video-sprite-streams | video on 2D sprites | pr | few-medium | done | platform-services, std-audio-voice-video, std-perf-render, std-project-split-core-lints-b, std-project-split-runtime-lints |  | Densetsu152637/Rust-Game-Engine#128 |
 
 ## runtime-threading
@@ -341,8 +342,8 @@ No nodes.
 
 | ID | Title | Kind | Size | Status | Depends on | Security | PRs |
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
-| pointer-3d-viewport | pointer position in the 3D viewport | pr | minor-set | in review | none |  | Densetsu152637/Rust-Game-Engine#203 |
-| present-mode-setting | vsync as a runtime setting | pr | minor-set | in review | none |  | Densetsu152637/Rust-Game-Engine#206 |
+| pointer-3d-viewport | pointer position in the 3D viewport | pr | minor-set | done | none |  | Densetsu152637/Rust-Game-Engine#203 |
+| present-mode-setting | vsync as a runtime setting | pr | minor-set | done | none |  | Densetsu152637/Rust-Game-Engine#206 |
 
 ## Dependency graph
 
@@ -366,478 +367,480 @@ graph TD
   n15["dlss-fg-presentation"]
   n16["dlss-linux-iq-validation"]
   n17["dlss-ray-reconstruction"]
-  n18["dlss-rr-evaluate"]
-  n19["dxc-third-party-notices"]
-  n20["editor-open-project"]
-  n21["engine-facade"]
-  n22["expansion-baseline"]
-  n23["fix-doc-links"]
-  n24["fix-hiz-texture-coordinates"]
-  n25["fix-normal-map-close-up"]
-  n26["fix-sun-seam-lines"]
-  n27["fx-atmosphere-integration"]
-  n28["fx-atmosphere-luts"]
-  n29["fx-clouds-lighting"]
-  n30["fx-clouds-temporal-weather"]
-  n31["fx-decals-material-response"]
-  n32["fx-fog-froxel"]
-  n33["fx-fog-volumes-transparency"]
-  n34["fx-particles-gpu-pools"]
-  n35["fx-particles-shading"]
-  n36["hw-verification"]
-  n37["lightmap-atlas"]
-  n38["lightmap-atmosphere"]
-  n39["lightmap-authoring"]
-  n40["lightmap-baked-lights"]
-  n41["lightmap-bvh-extract"]
-  n42["lightmap-cli-mcp"]
-  n43["lightmap-collect"]
-  n44["lightmap-compact-storage"]
-  n45["lightmap-core"]
-  n46["lightmap-denoise"]
-  n47["lightmap-editor"]
-  n48["lightmap-gpu-validation"]
-  n49["lightmap-publish"]
-  n50["lightmap-seams"]
-  n51["lightmap-trace"]
-  n52["lightmap-unwrap"]
-  n53["macos-signing"]
-  n54["packaging-release"]
-  n55["parity-wave"]
-  n56["pending-gate"]
-  n57["plan-data-migration"]
-  n58["plan-node-per-pr"]
-  n59["plan-roadmap-sync-1"]
-  n60["plan-roadmap-sync-2"]
-  n61["plan-roadmap-sync-3"]
-  n62["plan-roadmap-sync-4"]
-  n63["plan-roadmap-sync-5"]
-  n64["plan-roadmap-sync-6"]
-  n65["plan-roadmap-sync-7"]
-  n66["plan-roadmap-sync-8"]
-  n67["plan-roadmap-sync-9"]
-  n68["plan-roadmap-sync-10"]
-  n69["plan-roadmap-sync-11"]
-  n70["plan-roadmap-sync-12"]
-  n71["plan-roadmap-sync-13"]
-  n72["plan-roadmap-sync-14"]
-  n73["platform-closeout"]
-  n74["platform-runtime"]
-  n75["platform-services"]
-  n76["pointer-3d-viewport"]
-  n77["present-mode-setting"]
-  n78["project-render-thread-option"]
-  n79["render-pipelining-baseline"]
-  n80["render-pipelining-core-split"]
-  n81["render-pipelining-thread"]
-  n82["render-round2"]
-  n83["rt-guide-buffers"]
-  n84["runtime-perf"]
-  n85["sim-ragdoll-joint-limits"]
-  n86["simd-baseline"]
-  n87["software-vulkan"]
-  n88["standards-batch-0"]
-  n89["std-assets-streaming"]
-  n90["std-audio-acoustics"]
-  n91["std-audio-acoustics-gpu"]
-  n92["std-audio-core"]
-  n93["std-audio-voice-video"]
-  n94["std-desktop-errors"]
-  n95["std-desktop-lints"]
-  n96["std-desktop-renderer-split"]
-  n97["std-desktop-renderer-split-moves"]
-  n98["std-desktop-rt-runner-split"]
-  n99["std-desktop-runner-split"]
-  n100["std-dlss"]
-  n101["std-editor"]
-  n102["std-errors-contract"]
-  n103["std-errors-core"]
-  n104["std-foundations-core"]
-  n105["std-foundations-graph"]
-  n106["std-foundations-leaves"]
-  n107["std-locale-text"]
-  n108["std-mcp-lints"]
-  n109["std-mcp-split"]
-  n110["std-net-core"]
-  n111["std-net-nat-voice"]
-  n112["std-net-replication"]
-  n113["std-online"]
-  n114["std-online-size-lobby"]
-  n115["std-online-size-token"]
-  n116["std-perf-extraction-profile"]
-  n117["std-perf-render"]
-  n118["std-project-split-core"]
-  n119["std-project-split-core-lints-a"]
-  n120["std-project-split-core-lints-b"]
-  n121["std-project-split-core-size-2"]
-  n122["std-project-split-decision"]
-  n123["std-project-split-logic"]
-  n124["std-project-split-logic-lints"]
-  n125["std-project-split-logic-size-1"]
-  n126["std-project-split-logic-size-2"]
-  n127["std-project-split-net"]
-  n128["std-project-split-net-size"]
-  n129["std-project-split-net-std"]
-  n130["std-project-split-project-lints"]
-  n131["std-project-split-project-size"]
-  n132["std-project-split-runtime-lints"]
-  n133["std-project-split-seams-docs-ui"]
-  n134["std-project-split-seams-docs-world"]
-  n135["std-project-split-seams-kernel"]
-  n136["std-project-split-seams-paths"]
-  n137["std-project-split-sim"]
-  n138["std-project-split-sim-lints"]
-  n139["std-project-split-sim-size-1"]
-  n140["std-project-split-sim-size-2"]
-  n141["std-project-split-sim-size-3"]
-  n142["std-project-split-sim-size-4"]
-  n143["std-project-split-ui-lints"]
-  n144["std-project-split-ui-size-1"]
-  n145["std-project-split-ui-size-2"]
-  n146["std-project-split-ui-size-3"]
-  n147["std-project-split-ui-size-4"]
-  n148["std-project-split-ui-size-5"]
-  n149["std-project-split-ui-size-6"]
-  n150["std-project-split-ui-size-7"]
-  n151["std-project-split-world-lints"]
-  n152["std-project-split-world-size-1"]
-  n153["std-project-split-world-size-2"]
-  n154["std-project-split-world-size-3"]
-  n155["std-render-base"]
-  n156["std-render-pipeline-errors"]
-  n157["std-render-pipeline-frame"]
-  n158["std-render-pipeline-frame-moves"]
-  n159["std-render-pipeline-lints"]
-  n160["std-render-pipeline-passes"]
-  n161["std-render-pipeline-passes-lighting"]
-  n162["std-render-post-hiz"]
-  n163["std-render-rt"]
-  n164["std-render-shaders"]
-  n165["std-render-ui-physics"]
-  n166["std-render-world"]
-  n167["std-sim-ai"]
-  n168["std-sim-ai-compile-size"]
-  n169["std-sim-ai-size"]
-  n170["std-sim-animation-sequencer"]
-  n171["std-sim-fluids-destruction"]
-  n172["std-sim-gameplay"]
-  n173["std-sim-gameplay-size"]
-  n174["std-sim-lod-ml"]
-  n175["std-sim-navigation"]
-  n176["std-sim-physics"]
-  n177["std-sim-procedural"]
-  n178["std-sim-script"]
-  n179["std-sim-script-size"]
-  n180["std-sim-terrain"]
-  n181["std-steam"]
-  n182["std-tooling"]
-  n183["std-xr"]
-  n184["steam-core"]
-  n185["steam-input-workshop"]
-  n186["steam-net-lobbies"]
-  n187["steam-packaging"]
-  n188["test-ragdoll-limit-measure"]
-  n189["test-replication-queue-flake"]
-  n190["test-tooling-etxtbsy"]
-  n191["thread-affinity"]
-  n192["train-v0.2.0-fixes"]
-  n193["train-v0.3.0-fixes"]
-  n194["train-v0.4.0-fixes"]
-  n195["train-v0.5.0-fixes"]
-  n196["train-v0.6.0-fixes"]
-  n197["train-v0.7.0-fixes"]
-  n198["train-v0.8.0-fixes"]
-  n199["train-v0.9.0-fixes"]
-  n200["train-v0.10.0-fixes"]
-  n201["video-sprite-streams"]
-  n202["world-suite"]
+  n18["dlss-reflex"]
+  n19["dlss-rr-evaluate"]
+  n20["dxc-third-party-notices"]
+  n21["editor-open-project"]
+  n22["engine-facade"]
+  n23["expansion-baseline"]
+  n24["fix-doc-links"]
+  n25["fix-hiz-texture-coordinates"]
+  n26["fix-normal-map-close-up"]
+  n27["fix-sun-seam-lines"]
+  n28["fx-atmosphere-integration"]
+  n29["fx-atmosphere-luts"]
+  n30["fx-clouds-lighting"]
+  n31["fx-clouds-temporal-weather"]
+  n32["fx-decals-material-response"]
+  n33["fx-fog-froxel"]
+  n34["fx-fog-volumes-transparency"]
+  n35["fx-particles-gpu-pools"]
+  n36["fx-particles-shading"]
+  n37["hw-verification"]
+  n38["lightmap-atlas"]
+  n39["lightmap-atmosphere"]
+  n40["lightmap-authoring"]
+  n41["lightmap-baked-lights"]
+  n42["lightmap-bvh-extract"]
+  n43["lightmap-cli-mcp"]
+  n44["lightmap-collect"]
+  n45["lightmap-compact-storage"]
+  n46["lightmap-core"]
+  n47["lightmap-denoise"]
+  n48["lightmap-editor"]
+  n49["lightmap-gpu-validation"]
+  n50["lightmap-publish"]
+  n51["lightmap-seams"]
+  n52["lightmap-trace"]
+  n53["lightmap-unwrap"]
+  n54["macos-signing"]
+  n55["packaging-release"]
+  n56["parity-wave"]
+  n57["pending-gate"]
+  n58["plan-data-migration"]
+  n59["plan-node-per-pr"]
+  n60["plan-roadmap-sync-1"]
+  n61["plan-roadmap-sync-2"]
+  n62["plan-roadmap-sync-3"]
+  n63["plan-roadmap-sync-4"]
+  n64["plan-roadmap-sync-5"]
+  n65["plan-roadmap-sync-6"]
+  n66["plan-roadmap-sync-7"]
+  n67["plan-roadmap-sync-8"]
+  n68["plan-roadmap-sync-9"]
+  n69["plan-roadmap-sync-10"]
+  n70["plan-roadmap-sync-11"]
+  n71["plan-roadmap-sync-12"]
+  n72["plan-roadmap-sync-13"]
+  n73["plan-roadmap-sync-14"]
+  n74["platform-closeout"]
+  n75["platform-runtime"]
+  n76["platform-services"]
+  n77["pointer-3d-viewport"]
+  n78["present-mode-setting"]
+  n79["project-render-thread-option"]
+  n80["render-pipelining-baseline"]
+  n81["render-pipelining-core-split"]
+  n82["render-pipelining-thread"]
+  n83["render-round2"]
+  n84["rt-guide-buffers"]
+  n85["runtime-perf"]
+  n86["sim-ragdoll-joint-limits"]
+  n87["simd-baseline"]
+  n88["software-vulkan"]
+  n89["standards-batch-0"]
+  n90["std-assets-streaming"]
+  n91["std-audio-acoustics"]
+  n92["std-audio-acoustics-gpu"]
+  n93["std-audio-core"]
+  n94["std-audio-voice-video"]
+  n95["std-desktop-errors"]
+  n96["std-desktop-lints"]
+  n97["std-desktop-renderer-split"]
+  n98["std-desktop-renderer-split-moves"]
+  n99["std-desktop-rt-runner-split"]
+  n100["std-desktop-runner-split"]
+  n101["std-dlss"]
+  n102["std-editor"]
+  n103["std-errors-contract"]
+  n104["std-errors-core"]
+  n105["std-foundations-core"]
+  n106["std-foundations-graph"]
+  n107["std-foundations-leaves"]
+  n108["std-locale-text"]
+  n109["std-mcp-lints"]
+  n110["std-mcp-split"]
+  n111["std-net-core"]
+  n112["std-net-nat-voice"]
+  n113["std-net-replication"]
+  n114["std-online"]
+  n115["std-online-size-lobby"]
+  n116["std-online-size-token"]
+  n117["std-perf-extraction-profile"]
+  n118["std-perf-render"]
+  n119["std-project-split-core"]
+  n120["std-project-split-core-lints-a"]
+  n121["std-project-split-core-lints-b"]
+  n122["std-project-split-core-size-2"]
+  n123["std-project-split-decision"]
+  n124["std-project-split-logic"]
+  n125["std-project-split-logic-lints"]
+  n126["std-project-split-logic-size-1"]
+  n127["std-project-split-logic-size-2"]
+  n128["std-project-split-net"]
+  n129["std-project-split-net-size"]
+  n130["std-project-split-net-std"]
+  n131["std-project-split-project-lints"]
+  n132["std-project-split-project-size"]
+  n133["std-project-split-runtime-lints"]
+  n134["std-project-split-seams-docs-ui"]
+  n135["std-project-split-seams-docs-world"]
+  n136["std-project-split-seams-kernel"]
+  n137["std-project-split-seams-paths"]
+  n138["std-project-split-sim"]
+  n139["std-project-split-sim-lints"]
+  n140["std-project-split-sim-size-1"]
+  n141["std-project-split-sim-size-2"]
+  n142["std-project-split-sim-size-3"]
+  n143["std-project-split-sim-size-4"]
+  n144["std-project-split-ui-lints"]
+  n145["std-project-split-ui-size-1"]
+  n146["std-project-split-ui-size-2"]
+  n147["std-project-split-ui-size-3"]
+  n148["std-project-split-ui-size-4"]
+  n149["std-project-split-ui-size-5"]
+  n150["std-project-split-ui-size-6"]
+  n151["std-project-split-ui-size-7"]
+  n152["std-project-split-world-lints"]
+  n153["std-project-split-world-size-1"]
+  n154["std-project-split-world-size-2"]
+  n155["std-project-split-world-size-3"]
+  n156["std-render-base"]
+  n157["std-render-pipeline-errors"]
+  n158["std-render-pipeline-frame"]
+  n159["std-render-pipeline-frame-moves"]
+  n160["std-render-pipeline-lints"]
+  n161["std-render-pipeline-passes"]
+  n162["std-render-pipeline-passes-lighting"]
+  n163["std-render-post-hiz"]
+  n164["std-render-rt"]
+  n165["std-render-shaders"]
+  n166["std-render-ui-physics"]
+  n167["std-render-world"]
+  n168["std-sim-ai"]
+  n169["std-sim-ai-compile-size"]
+  n170["std-sim-ai-size"]
+  n171["std-sim-animation-sequencer"]
+  n172["std-sim-fluids-destruction"]
+  n173["std-sim-gameplay"]
+  n174["std-sim-gameplay-size"]
+  n175["std-sim-lod-ml"]
+  n176["std-sim-navigation"]
+  n177["std-sim-physics"]
+  n178["std-sim-procedural"]
+  n179["std-sim-script"]
+  n180["std-sim-script-size"]
+  n181["std-sim-terrain"]
+  n182["std-steam"]
+  n183["std-tooling"]
+  n184["std-xr"]
+  n185["steam-core"]
+  n186["steam-input-workshop"]
+  n187["steam-net-lobbies"]
+  n188["steam-packaging"]
+  n189["test-ragdoll-limit-measure"]
+  n190["test-replication-queue-flake"]
+  n191["test-tooling-etxtbsy"]
+  n192["thread-affinity"]
+  n193["train-v0.2.0-fixes"]
+  n194["train-v0.3.0-fixes"]
+  n195["train-v0.4.0-fixes"]
+  n196["train-v0.5.0-fixes"]
+  n197["train-v0.6.0-fixes"]
+  n198["train-v0.7.0-fixes"]
+  n199["train-v0.8.0-fixes"]
+  n200["train-v0.9.0-fixes"]
+  n201["train-v0.10.0-fixes"]
+  n202["video-sprite-streams"]
+  n203["world-suite"]
   n2 --> n0
-  n88 --> n0
+  n89 --> n0
   n0 --> n1
-  n22 --> n2
-  n55 --> n3
-  n55 --> n4
-  n21 --> n5
+  n23 --> n2
+  n56 --> n3
+  n56 --> n4
+  n22 --> n5
   n7 --> n10
   n16 --> n13
   n17 --> n13
   n15 --> n14
-  n81 --> n15
   n82 --> n15
-  n100 --> n15
+  n83 --> n15
+  n101 --> n15
   n14 --> n16
-  n182 --> n16
-  n18 --> n17
-  n83 --> n17
-  n14 --> n18
-  n100 --> n18
-  n120 --> n20
-  n182 --> n20
-  n56 --> n21
-  n28 --> n27
-  n81 --> n28
-  n82 --> n28
-  n117 --> n28
-  n27 --> n29
-  n29 --> n30
-  n33 --> n30
-  n120 --> n30
-  n33 --> n31
-  n82 --> n31
-  n81 --> n32
-  n82 --> n32
-  n117 --> n32
-  n27 --> n33
-  n32 --> n33
-  n34 --> n33
-  n166 --> n33
-  n81 --> n34
-  n82 --> n34
-  n201 --> n34
-  n34 --> n35
-  n56 --> n36
-  n185 --> n36
-  n45 --> n37
-  n42 --> n38
-  n42 --> n40
-  n45 --> n41
-  n43 --> n42
-  n49 --> n42
-  n51 --> n42
-  n39 --> n43
-  n45 --> n43
-  n43 --> n44
-  n49 --> n44
-  n51 --> n46
-  n42 --> n47
-  n42 --> n48
-  n45 --> n49
-  n51 --> n50
-  n37 --> n51
-  n41 --> n51
+  n183 --> n16
+  n19 --> n17
+  n84 --> n17
+  n15 --> n18
+  n14 --> n19
+  n101 --> n19
+  n121 --> n21
+  n183 --> n21
+  n57 --> n22
+  n29 --> n28
+  n82 --> n29
+  n83 --> n29
+  n118 --> n29
+  n28 --> n30
+  n30 --> n31
+  n34 --> n31
+  n121 --> n31
+  n34 --> n32
+  n83 --> n32
+  n82 --> n33
+  n83 --> n33
+  n118 --> n33
+  n28 --> n34
+  n33 --> n34
+  n35 --> n34
+  n167 --> n34
+  n82 --> n35
+  n83 --> n35
+  n202 --> n35
+  n35 --> n36
+  n57 --> n37
+  n186 --> n37
+  n46 --> n38
+  n43 --> n39
+  n43 --> n41
+  n46 --> n42
+  n44 --> n43
+  n50 --> n43
+  n52 --> n43
+  n40 --> n44
+  n46 --> n44
+  n44 --> n45
+  n50 --> n45
+  n52 --> n47
+  n43 --> n48
+  n43 --> n49
+  n46 --> n50
+  n52 --> n51
+  n38 --> n52
   n42 --> n52
-  n73 --> n53
-  n182 --> n53
+  n43 --> n53
   n74 --> n54
-  n2 --> n55
-  n3 --> n56
-  n4 --> n56
-  n75 --> n56
-  n82 --> n56
-  n202 --> n56
-  n54 --> n73
-  n187 --> n73
-  n5 --> n74
-  n4 --> n75
-  n81 --> n78
-  n95 --> n79
-  n104 --> n80
-  n106 --> n80
-  n79 --> n81
-  n80 --> n81
-  n132 --> n81
-  n159 --> n81
-  n191 --> n81
-  n55 --> n82
-  n202 --> n82
-  n163 --> n83
-  n56 --> n84
-  n141 --> n85
-  n176 --> n85
-  n103 --> n86
-  n191 --> n86
-  n104 --> n89
-  n1 --> n90
-  n104 --> n90
-  n90 --> n91
-  n104 --> n92
-  n104 --> n93
-  n86 --> n94
-  n104 --> n94
-  n191 --> n94
-  n97 --> n95
-  n98 --> n95
-  n99 --> n95
-  n94 --> n96
-  n96 --> n97
-  n94 --> n98
-  n94 --> n99
-  n104 --> n100
-  n94 --> n101
+  n183 --> n54
+  n75 --> n55
+  n2 --> n56
+  n3 --> n57
+  n4 --> n57
+  n76 --> n57
+  n83 --> n57
+  n203 --> n57
+  n55 --> n74
+  n188 --> n74
+  n5 --> n75
+  n4 --> n76
+  n82 --> n79
+  n96 --> n80
+  n105 --> n81
+  n107 --> n81
+  n80 --> n82
+  n81 --> n82
+  n133 --> n82
+  n160 --> n82
+  n192 --> n82
+  n56 --> n83
+  n203 --> n83
+  n164 --> n84
+  n57 --> n85
+  n142 --> n86
+  n177 --> n86
+  n104 --> n87
+  n192 --> n87
+  n105 --> n90
+  n1 --> n91
+  n105 --> n91
+  n91 --> n92
+  n105 --> n93
+  n105 --> n94
+  n87 --> n95
+  n105 --> n95
+  n192 --> n95
+  n98 --> n96
+  n99 --> n96
+  n100 --> n96
+  n95 --> n97
+  n97 --> n98
+  n95 --> n99
+  n95 --> n100
   n105 --> n101
-  n106 --> n101
-  n73 --> n102
-  n81 --> n102
-  n89 --> n102
-  n91 --> n102
-  n92 --> n102
-  n93 --> n102
-  n100 --> n102
-  n104 --> n102
-  n105 --> n102
+  n95 --> n102
   n106 --> n102
   n107 --> n102
-  n108 --> n102
-  n111 --> n102
-  n112 --> n102
-  n113 --> n102
-  n155 --> n102
-  n162 --> n102
-  n163 --> n102
-  n165 --> n102
-  n166 --> n102
-  n167 --> n102
-  n170 --> n102
-  n171 --> n102
-  n172 --> n102
-  n174 --> n102
-  n175 --> n102
-  n176 --> n102
-  n177 --> n102
-  n178 --> n102
-  n180 --> n102
-  n181 --> n102
-  n182 --> n102
-  n183 --> n102
-  n88 --> n103
-  n103 --> n104
-  n103 --> n105
-  n103 --> n106
+  n74 --> n103
+  n82 --> n103
+  n90 --> n103
+  n92 --> n103
+  n93 --> n103
+  n94 --> n103
+  n101 --> n103
+  n105 --> n103
+  n106 --> n103
+  n107 --> n103
+  n108 --> n103
+  n109 --> n103
+  n112 --> n103
+  n113 --> n103
+  n114 --> n103
+  n156 --> n103
+  n163 --> n103
+  n164 --> n103
+  n166 --> n103
+  n167 --> n103
+  n168 --> n103
+  n171 --> n103
+  n172 --> n103
+  n173 --> n103
+  n175 --> n103
+  n176 --> n103
+  n177 --> n103
+  n178 --> n103
+  n179 --> n103
+  n181 --> n103
+  n182 --> n103
+  n183 --> n103
+  n184 --> n103
+  n89 --> n104
+  n104 --> n105
+  n104 --> n106
   n104 --> n107
-  n109 --> n108
-  n0 --> n109
-  n104 --> n109
-  n105 --> n109
-  n106 --> n109
-  n104 --> n110
-  n104 --> n111
-  n104 --> n112
-  n114 --> n113
-  n115 --> n113
-  n104 --> n114
-  n104 --> n115
-  n117 --> n116
-  n123 --> n116
-  n159 --> n117
-  n162 --> n117
-  n133 --> n118
-  n118 --> n119
+  n105 --> n108
+  n110 --> n109
+  n0 --> n110
+  n105 --> n110
+  n106 --> n110
+  n107 --> n110
+  n105 --> n111
+  n105 --> n112
+  n105 --> n113
+  n115 --> n114
+  n116 --> n114
+  n105 --> n115
+  n105 --> n116
+  n118 --> n117
+  n124 --> n117
+  n160 --> n118
+  n163 --> n118
+  n134 --> n119
   n119 --> n120
-  n121 --> n120
-  n149 --> n120
-  n150 --> n120
-  n118 --> n121
-  n103 --> n122
-  n191 --> n122
-  n137 --> n123
-  n125 --> n124
-  n126 --> n124
-  n123 --> n125
-  n123 --> n126
-  n118 --> n127
-  n127 --> n128
+  n120 --> n121
+  n122 --> n121
+  n150 --> n121
+  n151 --> n121
+  n119 --> n122
+  n104 --> n123
+  n192 --> n123
+  n138 --> n124
+  n126 --> n125
+  n127 --> n125
+  n124 --> n126
+  n124 --> n127
+  n119 --> n128
   n128 --> n129
-  n120 --> n130
-  n124 --> n130
   n129 --> n130
-  n132 --> n130
-  n138 --> n130
-  n143 --> n130
-  n151 --> n130
+  n121 --> n131
+  n125 --> n131
+  n130 --> n131
   n133 --> n131
-  n118 --> n132
-  n131 --> n132
-  n134 --> n133
+  n139 --> n131
+  n144 --> n131
+  n152 --> n131
+  n134 --> n132
+  n119 --> n133
+  n132 --> n133
   n135 --> n134
   n136 --> n135
-  n0 --> n136
-  n104 --> n136
-  n105 --> n136
-  n122 --> n136
-  n191 --> n136
-  n127 --> n137
-  n85 --> n138
-  n139 --> n138
-  n140 --> n138
-  n142 --> n138
-  n137 --> n139
-  n137 --> n140
-  n137 --> n141
-  n137 --> n142
-  n145 --> n143
-  n146 --> n143
-  n147 --> n143
-  n148 --> n143
-  n149 --> n143
-  n150 --> n143
-  n127 --> n144
-  n144 --> n145
-  n127 --> n146
-  n127 --> n147
-  n127 --> n148
-  n127 --> n149
-  n118 --> n150
-  n152 --> n151
-  n153 --> n151
-  n154 --> n151
-  n123 --> n152
-  n123 --> n153
-  n123 --> n154
-  n104 --> n155
-  n104 --> n156
-  n156 --> n157
+  n137 --> n136
+  n0 --> n137
+  n105 --> n137
+  n106 --> n137
+  n123 --> n137
+  n192 --> n137
+  n128 --> n138
+  n86 --> n139
+  n140 --> n139
+  n141 --> n139
+  n143 --> n139
+  n138 --> n140
+  n138 --> n141
+  n138 --> n142
+  n138 --> n143
+  n146 --> n144
+  n147 --> n144
+  n148 --> n144
+  n149 --> n144
+  n150 --> n144
+  n151 --> n144
+  n128 --> n145
+  n145 --> n146
+  n128 --> n147
+  n128 --> n148
+  n128 --> n149
+  n128 --> n150
+  n119 --> n151
+  n153 --> n152
+  n154 --> n152
+  n155 --> n152
+  n124 --> n153
+  n124 --> n154
+  n124 --> n155
+  n105 --> n156
+  n105 --> n157
   n157 --> n158
   n158 --> n159
-  n160 --> n159
-  n161 --> n159
-  n164 --> n159
-  n156 --> n160
-  n156 --> n161
-  n104 --> n162
-  n104 --> n163
-  n161 --> n164
-  n104 --> n165
-  n104 --> n166
-  n169 --> n167
-  n167 --> n168
-  n104 --> n169
-  n105 --> n169
-  n104 --> n170
+  n159 --> n160
+  n161 --> n160
+  n162 --> n160
+  n165 --> n160
+  n157 --> n161
+  n157 --> n162
+  n105 --> n163
+  n105 --> n164
+  n162 --> n165
+  n105 --> n166
+  n105 --> n167
+  n170 --> n168
+  n168 --> n169
   n105 --> n170
-  n104 --> n171
-  n173 --> n172
-  n104 --> n173
-  n105 --> n173
-  n104 --> n174
-  n104 --> n175
-  n104 --> n176
-  n104 --> n177
-  n179 --> n178
-  n104 --> n179
-  n105 --> n179
-  n104 --> n180
-  n110 --> n181
-  n101 --> n182
-  n106 --> n182
-  n191 --> n182
-  n104 --> n183
-  n21 --> n184
-  n184 --> n185
-  n184 --> n186
-  n54 --> n187
+  n106 --> n170
+  n105 --> n171
+  n106 --> n171
+  n105 --> n172
+  n174 --> n173
+  n105 --> n174
+  n106 --> n174
+  n105 --> n175
+  n105 --> n176
+  n105 --> n177
+  n105 --> n178
+  n180 --> n179
+  n105 --> n180
+  n106 --> n180
+  n105 --> n181
+  n111 --> n182
+  n102 --> n183
+  n107 --> n183
+  n192 --> n183
+  n105 --> n184
+  n22 --> n185
+  n185 --> n186
   n185 --> n187
-  n186 --> n187
-  n56 --> n191
-  n75 --> n201
-  n93 --> n201
-  n117 --> n201
-  n120 --> n201
-  n132 --> n201
-  n22 --> n202
+  n55 --> n188
+  n186 --> n188
+  n187 --> n188
+  n57 --> n192
+  n76 --> n202
+  n94 --> n202
+  n118 --> n202
+  n121 --> n202
+  n133 --> n202
+  n23 --> n203
   classDef done fill:#d4f4d4
-  class n0,n1,n2,n3,n4,n5,n6,n7,n8,n9,n10,n11,n12,n19,n20,n21,n22,n23,n24,n25,n26,n27,n28,n29,n30,n31,n32,n33,n34,n35,n37,n38,n39,n41,n42,n43,n44,n45,n46,n47,n48,n49,n51,n52,n54,n55,n56,n57,n58,n59,n60,n61,n62,n63,n64,n65,n66,n67,n68,n69,n70,n71,n72,n73,n74,n75,n78,n79,n80,n81,n82,n84,n85,n86,n88,n89,n90,n91,n92,n93,n94,n95,n96,n97,n98,n99,n100,n101,n102,n103,n104,n105,n106,n107,n108,n109,n110,n111,n112,n113,n114,n115,n117,n118,n119,n120,n121,n122,n123,n124,n125,n126,n127,n128,n129,n130,n131,n132,n133,n134,n135,n136,n137,n138,n139,n140,n141,n142,n143,n144,n145,n146,n147,n148,n149,n150,n151,n152,n153,n154,n155,n156,n157,n158,n159,n160,n161,n162,n163,n164,n165,n166,n167,n168,n169,n170,n171,n172,n173,n174,n175,n176,n177,n178,n179,n180,n181,n182,n183,n184,n185,n186,n187,n188,n189,n190,n191,n192,n193,n194,n195,n196,n197,n198,n199,n200,n201,n202 done
+  class n0,n1,n2,n3,n4,n5,n6,n7,n8,n9,n10,n11,n12,n14,n15,n17,n19,n20,n21,n22,n23,n24,n25,n26,n27,n28,n29,n30,n31,n32,n33,n34,n35,n36,n38,n39,n40,n41,n42,n43,n44,n45,n46,n47,n48,n49,n50,n51,n52,n53,n55,n56,n57,n58,n59,n60,n61,n62,n63,n64,n65,n66,n67,n68,n69,n70,n71,n72,n73,n74,n75,n76,n77,n78,n79,n80,n81,n82,n83,n84,n85,n86,n87,n88,n89,n90,n91,n92,n93,n94,n95,n96,n97,n98,n99,n100,n101,n102,n103,n104,n105,n106,n107,n108,n109,n110,n111,n112,n113,n114,n115,n116,n117,n118,n119,n120,n121,n122,n123,n124,n125,n126,n127,n128,n129,n130,n131,n132,n133,n134,n135,n136,n137,n138,n139,n140,n141,n142,n143,n144,n145,n146,n147,n148,n149,n150,n151,n152,n153,n154,n155,n156,n157,n158,n159,n160,n161,n162,n163,n164,n165,n166,n167,n168,n169,n170,n171,n172,n173,n174,n175,n176,n177,n178,n179,n180,n181,n182,n183,n184,n185,n186,n187,n188,n189,n190,n191,n192,n193,n194,n195,n196,n197,n198,n199,n200,n201,n202,n203 done
   classDef blocked fill:#f8d4d4
-  class n13 blocked
+  class n13,n16 blocked
 ```
 
 ## Nodes
@@ -1225,7 +1228,7 @@ Acceptance:
 - Group: dlss-completion
 - Kind: pr
 - Size: large
-- Status: blocked (no NVIDIA neural-rendering SDK or runtime access; user confirmed 2026-10-24)
+- Status: blocked (No official neural-rendering SDK, runtime or models available to the owner. The public NVIDIA DLSS repository checked at 9981c635 supplies SDK 310.9.16.)
 - Security: no
 - Depends on: `dlss-linux-iq-validation`, `dlss-ray-reconstruction`
 - Aliases: none
@@ -1255,13 +1258,13 @@ Acceptance:
 - Group: dlss-completion
 - Kind: pr
 - Size: few-medium
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `dlss-fg-presentation`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-desktop/src/dlss.rs`, `crates/engine-desktop/src/renderer/framegen.rs`, `crates/engine-desktop/src/renderer/hdr.rs`, `crates/engine-dlss/`, `docs/dlss.md`, `docs/rendering-hdr-output.md`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#211`
 - Issues: none
 
 > Owned paths: `crates/engine-dlss/` (FG-only context, evaluate parameters), `crates/engine-desktop/src/dlss.rs`, `src/renderer/framegen.rs`, `src/renderer/hdr.rs`, `docs/dlss.md`, `docs/rendering-hdr-output.md`
@@ -1271,26 +1274,29 @@ Acceptance:
 >   gate on FG); hardware validation of the replayable overlay/final-composite
 >   integration. About 800 lines.
 > **Checklist:** 
->   - [ ] FG-only context;
->   - [ ] the evaluate parameters listed above;
->   - [ ] overlay/final-composite hardware validation.
+>   - [x] FG-only context;
+>   - [x] the evaluate parameters listed above;
+>   - [x] overlay/final-composite hardware validation.
 > **Aliases:** `dlss-completion`
 > **Edge notes:** the same `engine-dlss` and desktop `dlss.rs` paths as
 >   `dlss-fg-presentation`.
-> **Outcome:** pending.
+> **Outcome** The FG-only context, extended evaluation and final composite passed the offscreen GPU checks.
 > **Handoff notes:** none.
+> At 9b295b7a, four targeted RTX 5080 offscreen checks passed. With only nvngx_dlssg.dll, generated linear HDR scene and UI were 3.9961 and 2.4980 vs 4 and 2.5 for scRGB and PQ. Higher brightness, moving UI recomposition, fallback, 2x/4x and SR+FG passed. The normalized path can saturate above four display peaks.
+> Merged to train/v0.11.0 at 2ca00293 (#211).
+> The [Linux workspace tests](https://github.com/Densetsu152637/Rust-Game-Engine/actions/runs/51900723376/job/160463404778) passed at 2ca00293. Windows Clippy passed on the same revision.
 
 Acceptance:
-- [ ] FG GPU tests on the RTX 5080 for the FG-only context and the HDR/UI-alpha paths (`cargo test -p engine-desktop --locked -- --include-ignored`, local run recorded)
-- [ ] explicit unsupported errors on other hardware (`cargo test -p engine-dlss --locked`)
-- [ ] workspace clippy and tests pass in CI (`cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked`)
+- [x] FG GPU tests on the RTX 5080 for the FG-only context and the HDR/UI-alpha paths (`cargo test -p engine-desktop --locked -- --include-ignored`, local run recorded)
+- [x] explicit unsupported errors on other hardware (`cargo test -p engine-dlss --locked`)
+- [x] workspace clippy and tests pass in CI (`cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked`)
 
 ### dlss-fg-presentation: DLSS frame-generation presentation
 
 - Group: dlss-completion
 - Kind: pr
 - Size: large
-- Status: in progress
+- Status: done
 - Security: no
 - Depends on: `render-pipelining-thread`, `render-round2`, `std-dlss`
 - Aliases: none
@@ -1300,40 +1306,41 @@ Acceptance:
 - Issues: none
 
 > Owned paths: `crates/engine-dlss/` (frame-generation lifetime), `crates/engine-desktop/src/dlss.rs`, `src/renderer/framegen.rs`, `src/pacing.rs`, `docs/dlss.md`
-> **Objective:** the presentation items from "Remaining for renderer integration" in
->   [DLSS](../../dlss.md): presentation pacing beyond the sleep/vsync baseline on the present
->   thread decided by `render-pipelining-thread` (or swapchain timing), an asynchronous
->   lifetime replacing the per-frame wait, VSync and frame-rate-limit interaction, and
->   latency reduction (Reflex). About 1,200 lines.
-> **Checklist:** 
->   - [ ] pacing on the present thread;
->   - [ ] asynchronous frame-generation lifetime;
->   - [ ] VSync and frame-limit interaction;
->   - [ ] Reflex.
+> **Objective** Pace presentation on the present thread, replace per-frame waits with asynchronous lifetimes and respect VSync and frame limits. See [dlss-reflex](nodes/dlss-reflex.json) for the separate latency feature.
+> **Checklist**
+>   - [x] pacing on the present thread
+>   - [x] asynchronous frame-generation lifetime
+>   - [x] VSync and frame-limit interaction
+>   - [ ] verify physical display timing
 > **Aliases:** `dlss-completion`
 > **Edge notes:** `render-pipelining-thread` (same desktop `dlss.rs`, `pacing.rs` and present
 >   thread; reaches `std-desktop-lints`); `std-dlss` owns `engine-dlss`; `render-round2`
 >   (done) supplied the temporal and HDR seams.
-> **Outcome:** pending.
+> **Outcome** Frame generation now uses asynchronous submission and paced presentation. Display timing remains unmeasured.
 > **Handoff notes:** none.
+> Revision 89dda9e2 passed 15 pacing tests, one native and two desktop offscreen tests on Windows with RTX 5080, driver 621.47 and SDK 310.9.16. Live display pacing requires separate validation.
+> After integration with runtime VSync at 4ee6a976, 17 pacing and swapchain tests and two desktop offscreen tests passed. Physical display timing remains unmeasured.
+> Merged as 74fae1b6 (#208). Physical display timing remains open. The current wgpu HAL owns Vulkan swapchain creation and submission; the SDK headers alone cannot enable VK_NV_low_latency2.
+> Owner decision 2026-12-26: move the Reflex checklist item to owner-deferred dlss-reflex. Keep wgpu and revisit only after a supported swapchain hook becomes available.
+> The [Linux workspace tests](https://github.com/Densetsu152637/Rust-Game-Engine/actions/runs/51900723376/job/160463404778) passed at 2ca00293. Windows Clippy passed. The GPU and synthetic pacing checks cover submission lifetime and deadlines. They cannot measure display cadence.
 
 Acceptance:
-- [ ] the FG half of "RR and FG GPU tests on the RTX 5080" (FG pacing and lifetime GPU test, `cargo test -p engine-desktop --locked -- --include-ignored` run locally and recorded with the user present)
-- [ ] explicit unsupported errors on other hardware for FG paths (`cargo test -p engine-dlss --locked`)
-- [ ] workspace clippy and tests pass in CI (`cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked`)
+- [x] the FG half of "RR and FG GPU tests on the RTX 5080" (FG pacing and lifetime GPU test, `cargo test -p engine-desktop --locked -- --include-ignored` run locally and recorded with the user present)
+- [x] explicit unsupported errors on other hardware for FG paths (`cargo test -p engine-dlss --locked`)
+- [x] workspace clippy and tests pass in CI (`cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked`)
 
 ### dlss-linux-iq-validation: Linux FG packaging and image-quality validation
 
 - Group: dlss-completion
 - Kind: pr
 - Size: few-medium
-- Status: pending
+- Status: blocked (The Linux container lacks an NVIDIA Vulkan driver. A Linux RTX 5080 with native Vulkan is required for the FG run.)
 - Security: no
 - Depends on: `dlss-fg-context-params`, `std-tooling`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-desktop/tests/`, `crates/engine-dlss/`, `crates/engine-tooling/src/packaging/appimage.rs`, `crates/engine-tooling/src/packaging/archive.rs`, `docs/dlss.md`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#212`
 - Issues: none
 
 > Owned paths: `crates/engine-dlss/` (Linux runtime lookup), `crates/engine-tooling/src/packaging/appimage.rs` and `archive.rs` (Linux FG runtime bundling), `crates/engine-desktop/tests/` (image-quality captures), `docs/dlss.md`
@@ -1341,8 +1348,8 @@ Acceptance:
 >   unvalidated) and image-quality validation (disocclusion, transparency, UI, camera
 >   motion) as recorded captures or metric tests. About 450 lines.
 > **Checklist:** 
->   - [ ] Linux runtime lookup and bundling;
->   - [ ] image-quality capture set.
+>   - [x] Linux runtime lookup and bundling;
+>   - [x] image-quality capture set on Windows.
 > **Aliases:** `dlss-completion`
 > **Edge notes:** the same `engine-dlss` paths and the finished FG parameters from
 >   `dlss-fg-context-params`; `std-tooling` owns `crates/engine-tooling/`, where the Linux
@@ -1351,51 +1358,80 @@ Acceptance:
 >   edit `src/packaging/mod.rs` here: `macos-signing` is owner-deferred, and an edge to it
 >   would block this node; if `mod.rs` must change, `macos-signing` rebases over this node
 >   when the owner reinstates it).
-> **Outcome:** pending.
+> **Outcome** #212 merged as a3aa0b1d. Packaging is opt-in. Linux GPU verification remains blocked.
 > **Handoff notes:** none.
+> Docker Desktop on Windows exposed the RTX 5080 through nvidia-smi with --gpus all and graphics enabled. The Linux Vulkan loader reported no drivers and ERROR_INCOMPATIBLE_DRIVER. Native Linux NVIDIA Vulkan validation remains open.
+> At 8e557e93 on Windows, RTX 5080 tests passed, including rejection of both endpoint copies. RGB mean absolute error was 32.319 across 630 disoccluded pixels, 7.416 across 546 remaining foreground pixels and 0.175 across 5950 transparency pixels. Linux GPU execution is still unverified.
+> The [Linux workspace suite](https://github.com/Densetsu152637/Rust-Game-Engine/actions/runs/51909273534/job/160490667728) passed at e97677aa. This covers packaging and the default build without SDK support. Native Linux execution still needs NVIDIA Vulkan.
 
 Acceptance:
-- [ ] packaging tests pass in CI (`cargo test -p engine-tooling --locked packaging`)
+- [x] packaging tests pass in CI (`cargo test -p engine-tooling --locked packaging`)
 - [ ] hardware evidence on the RTX 5080 (Linux FG run and image-quality set, `cargo test -p engine-desktop --locked -- --include-ignored`) recorded with the user present
-- [ ] unsupported errors elsewhere (`cargo test -p engine-dlss --locked`)
+- [x] unsupported errors elsewhere (`cargo test -p engine-dlss --locked`)
 
 ### dlss-ray-reconstruction: Integrate ray reconstruction into desktop rendering
 
 - Group: dlss-completion
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `dlss-rr-evaluate`, `rt-guide-buffers`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-desktop/src/renderer`, `docs/dlss.md`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#215`
 - Issues: none
 
 > Consume guide buffers and native evaluation, retain the default denoiser fallback, and reset history on discontinuity.
+> Opt-in desktop integration requests Ray Reconstruction instead of Super Resolution. Frame Generation is disabled on that device. Missing guides or evaluation failure restore conventional rendering.
+> At 80f22384 the Windows RTX 5080 passed 18 checks including vendor and runtime rejection. Reconstructing 512x512 to 768x768 raised the floor red-to-green ratio from 0.999 to 1.133 with GI. Resets occurred at frames 2 and 10. Late overlay failure preserved history and missing guides triggered fallback.
+> Merged as e97677aa (#215) after all four hosted checks passed. The only change after hardware testing was line wrapping.
 
 Acceptance:
-- [ ] Unsupported systems keep the default denoiser and report the reason.
-- [ ] Verify reconstructed output and history resets on the RTX 5080 with the owner present.
+- [x] Unsupported systems keep the default denoiser and report the reason.
+- [x] Verify reconstructed output and history resets on the RTX 5080 with the owner present.
+
+### dlss-reflex: Enable NVIDIA Reflex when wgpu supports low-latency swapchain creation
+
+- Group: dlss-completion
+- Kind: pr
+- Size: large
+- Status: owner-deferred
+- Security: no
+- Depends on: `dlss-fg-presentation`
+- Aliases: none
+- Repos: none
+- Paths: `crates/engine-desktop/src/window`
+- PRs: none
+- Issues: none
+
+> Owner decision 2026-12-26: retain wgpu. Defer Reflex until wgpu exposes the required hook for VkSwapchainLatencyCreateInfoNV. Recheck the supported API before scheduling.
+
+Acceptance:
+- [ ] Use a supported wgpu hook to create a latency-enabled swapchain, synchronize simulation and presentation markers, and verify latency and fallback on supported hardware.
 
 ### dlss-rr-evaluate: Evaluate ray reconstruction through the native NGX bridge
 
 - Group: dlss-completion
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `dlss-fg-context-params`, `std-dlss`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-dlss`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#213`
 - Issues: none
 
+> Native Windows RTX 5080 verification on 0fdb930b completed three evaluations at 853 by 480 to 1280 by 720. Native SR and FG regression tests and five library tests passed.
+> At ef5b55fd the RTX 5080 returned native reset flags true, false, true. An unrelated queue was rejected, as was a destroyed input.
+> Merged as 4b795816 (#213). Native tests cover unsupported vendors and the missing DLSSD runtime. The final Clippy fix groups the same 16 matrix values into four rows.
+
 Acceptance:
-- [ ] Use the official NGX headers and validate input guides, dimensions, lifetime and reset.
-- [ ] Report unsupported hardware and missing runtime explicitly in tests.
+- [x] Use the official NGX headers and validate input guides, dimensions, lifetime and reset.
+- [x] Report unsupported hardware and missing runtime explicitly in tests.
 
 ### dxc-third-party-notices: complete the licence notices shipped with dxcompiler.dll
 
@@ -2050,7 +2086,7 @@ Acceptance:
 - Group: render-features
 - Kind: pr
 - Size: few-medium
-- Status: in progress
+- Status: done
 - Security: no
 - Depends on: `lightmap-cli-mcp`
 - Aliases: none
@@ -2063,9 +2099,11 @@ Acceptance:
 > **Paths:** `crates/engine-project-core/src/{rendering3d/lightmap_static.rs,schema/docs.rs}`, `crates/engine-project/src/runtime/render3d.rs`, `crates/engine-lightmap/src/{types.rs,bake/path.rs}`, `crates/engine-tooling/src/lightmap/{types,publish,clear}.rs`, `crates/engine-tooling/src/lightmap/collect/{light,digest}.rs`, tests
 > **Design:** docs/decisions/lightmap-baker.md. Optional: not part of the first version.
 > Windows offscreen rough_floor_matches_live_direct_light on e1d77731 passed. Each RGB channel measured live 0.69677734375 vs baked 0.6875 (1.3315% error, limit 5%). Adapter identity was not logged.
+> Merged to train/v0.11.0 as 41a75fbb (#207), including the mismatched-asset regression.
+> The [Linux workspace tests](https://github.com/Densetsu152637/Rust-Game-Engine/actions/runs/51900723376/job/160463404778) passed at 2ca00293.
 
 Acceptance:
-- [ ] `cargo test -p engine-project -p engine-lightmap -p engine-tooling --locked` exits 0: light absent from the frame only when baked, back after `--clear`. Local GPU: baked and real-time direct light on a rough floor differ by <= 5%
+- [x] `cargo test -p engine-project -p engine-lightmap -p engine-tooling --locked` exits 0: light absent from the frame only when baked, back after `--clear`. Local GPU: baked and real-time direct light on a rough floor differ by <= 5%
 
 ### lightmap-bvh-extract: Shared BVH, math and sampling crate
 
@@ -2322,7 +2360,7 @@ Acceptance:
 - Group: render-features
 - Kind: pr
 - Size: few-medium
-- Status: in review
+- Status: done
 - Security: no
 - Depends on: `lightmap-trace`
 - Aliases: none
@@ -2334,9 +2372,11 @@ Acceptance:
 > **Objective:** Match shared 3D edges with different UV2; conjugate-gradient fit per map; the setting stays off by default
 > **Paths:** `crates/engine-lightmap/{src/seams.rs,tests/seams.rs}`
 > **Design:** docs/decisions/lightmap-baker.md. Optional: not part of the first version.
+> Merged to train/v0.11.0 as 79b2a422 (#204) with world-space normal and split-chart regressions.
+> The [Linux workspace tests](https://github.com/Densetsu152637/Rust-Game-Engine/actions/runs/51900723376/job/160463404778) passed at 2ca00293.
 
 Acceptance:
-- [ ] `cargo test -p engine-lightmap --test seams --locked` exits 0: mean seam difference falls by >= 80%; no texel becomes negative; hard-normal edges untouched
+- [x] `cargo test -p engine-lightmap --test seams --locked` exits 0: mean seam difference falls by >= 80%; no texel becomes negative; hard-normal edges untouched
 
 ### lightmap-trace: CPU path-traced bake
 
@@ -2887,7 +2927,7 @@ Acceptance:
 - Group: game-requests
 - Kind: pr
 - Size: minor-set
-- Status: in review
+- Status: done
 - Security: no
 - Depends on: none
 - Aliases: none
@@ -2897,17 +2937,19 @@ Acceptance:
 - Issues: none
 
 > Needed by Recursio-Game exact-pointer-picking (its gap E2). Today ActionFrame.pointer is in the 2D camera's letterboxed logical pixels, so a 3D ray is off by the letterbox bars.
+> Merged to train/v0.11.0 as 4ffbd83d (#203) after independent review and four hosted checks. Startup and stale samples now yield no 3D pointer.
+> The [Linux workspace tests](https://github.com/Densetsu152637/Rust-Game-Engine/actions/runs/51900723376/job/160463404778) passed at 2ca00293.
 
 Acceptance:
-- [ ] ActionFrame gives game code the pointer in the 3D viewport together with that viewport's size.
-- [ ] A test maps the pointer correctly in a window that is not a whole multiple of the 2D camera's logical size.
+- [x] ActionFrame gives game code the pointer in the 3D viewport together with that viewport's size.
+- [x] A test maps the pointer correctly in a window that is not a whole multiple of the 2D camera's logical size.
 
 ### present-mode-setting: vsync as a runtime setting
 
 - Group: game-requests
 - Kind: pr
 - Size: minor-set
-- Status: in review
+- Status: done
 - Security: no
 - Depends on: none
 - Aliases: none
@@ -2917,10 +2959,12 @@ Acceptance:
 - Issues: none
 
 > Needed by Recursio-Game stage-23 (settings menu, its backlog item B5). Today only the ENGINE_PRESENT_MODE environment variable selects the mode, at start.
+> Merged to train/v0.11.0 as f2dc9819 (#206). The combined swapchain and pacing tests passed on the integration branch for #208.
+> The [Linux workspace tests](https://github.com/Densetsu152637/Rust-Game-Engine/actions/runs/51900723376/job/160463404778) passed at 2ca00293.
 
 Acceptance:
-- [ ] Game code or a saved player setting changes the present mode while the window is open, without a restart.
-- [ ] ENGINE_PRESENT_MODE still overrides the setting, and an unsupported mode falls back as it does today.
+- [x] Game code or a saved player setting changes the present mode while the window is open, without a restart.
+- [x] ENGINE_PRESENT_MODE still overrides the setting, and an unsupported mode falls back as it does today.
 
 ### project-render-thread-option: project setting that turns the render thread on
 
@@ -3129,18 +3173,21 @@ Acceptance:
 - Group: dlss-completion
 - Kind: pr
 - Size: few-medium
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `std-render-rt`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-desktop/src/renderer/rt`, `crates/engine-desktop/src/renderer/rt.rs`, `crates/engine-render-pipeline/src`, `crates/engine-render-rt`, `docs/rendering-raytracing.md`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#210`
 - Issues: none
 
+> At 290f744e the two material guide GPU tests passed on RTX 5080 Vulkan driver 621.47, including resize and coplanar unsupported surfaces. The desktop trace observer test also passed. These tests exercise the producers independently of the NGX evaluation path.
+> Merged in be412cc4 (#210) after all four hosted checks passed.
+
 Acceptance:
-- [ ] Matched diffuse and specular albedo, normal and roughness outputs and noisy lighting are available to reconstruction before denoising.
-- [ ] Check frame sizes, formats, resize and fallback without changing default rendering.
+- [x] Matched diffuse and specular albedo, normal and roughness outputs and noisy lighting are available to reconstruction before denoising.
+- [x] Check frame sizes, formats, resize and fallback without changing default rendering.
 
 ### runtime-perf: runtime query and extraction performance
 
@@ -3298,7 +3345,7 @@ Acceptance:
 - Group: render-features
 - Kind: pr
 - Size: few-medium
-- Status: in review
+- Status: done
 - Security: no
 - Depends on: none
 - Aliases: none
@@ -3307,11 +3354,14 @@ Acceptance:
 - PRs: `Densetsu152637/Rust-Game-Engine#205`
 - Issues: none
 
+> Hosted run 51896012855 at 7537922f. Five 64x64 trials per driver were repeatable. Median elapsed time including process startup was 0.08 s for Lavapipe vs 0.14 s for VROOOM. Maximum peak RSS 127164 vs 263688 KiB. Both compute readbacks passed. Four scenes matched byte for byte; both blend scenes produced 187 vs 188 in red and green, within the existing oracle. VROOOM allowed six compute storage buffers and could not run the seven-buffer engine ray self-test.
+> Merged as 19661381 (#205). Hosted run 51898038803 passed: both CPU drivers passed five repeatable captures, 30 compute samples and direct hit/miss checks. Median elapsed time and maximum peak RSS were 0.11 s / 128008 KiB for Lavapipe and 0.19 s / 263724 KiB for VROOOM. Only scenes 4 and 5 differed by one byte per red and green channel, allowed by the blend oracle. Lavapipe passed the 3173-ray self-test. VROOOM has six storage buffers, below the seven required by that larger workload.
+
 Acceptance:
-- [ ] Lavapipe and pinned VROOOM report actual CPU Vulkan adapter identity and exact offscreen pixels. A missing adapter cannot pass.
-- [ ] Compare repeated readbacks, timing and peak memory. Report compute and ray-query results separately, including unavailable features.
-- [ ] Retain a screenshot for inspection and keep the drivers out of distribution builds.
-- [ ] Match each requested driver by identity. Verify compute dispatch and readback and, when supported, ray-query execution and results. Explicitly report unsupported ray queries. Repeat elapsed time and peak RSS measurements for identical workloads.
+- [x] Lavapipe and pinned VROOOM report actual CPU Vulkan adapter identity and exact offscreen pixels. A missing adapter cannot pass.
+- [x] Compare repeated readbacks, timing and peak memory. Report compute and ray-query results separately, including unavailable features.
+- [x] Retain a screenshot for inspection and keep the drivers out of distribution builds.
+- [x] Match each requested driver by identity. Verify compute dispatch and readback and, when supported, ray-query execution and results. Explicitly report unsupported ray queries. Repeat elapsed time and peak RSS measurements for identical workloads.
 
 ### standards-batch-0: lint inheritance, cargo-deny, advisories, CI
 
@@ -4447,7 +4497,7 @@ Acceptance:
 - Group: std-perf
 - Kind: pr
 - Size: few-medium
-- Status: in progress
+- Status: done
 - Security: no
 - Depends on: `std-perf-render`, `std-project-split-logic`
 - Aliases: none
@@ -4460,22 +4510,25 @@ Acceptance:
 > **Objective:** first performance numbers for runtime extraction and a release profile
 >   chosen by measurement (audit F5 profile). About 600 lines.
 > **Checklist:** 
->   - [ ] extraction bench in the crate that holds runtime extraction after the split;
->   - [ ] measure candidate `[profile.release]` settings; decide `panic = "abort"` only if
+>   - [x] extraction bench in the crate that holds runtime extraction after the split;
+>   - [x] measure candidate `[profile.release]` settings; decide `panic = "abort"` only if
 >     `EngineApp` supervision does not rely on unwinding.
 > **Aliases:** `std-perf`
 > **Edge notes:** consumes the harness from `std-perf-render` and the final project crate layout from the last extraction, `std-project-split-logic`.
-> **Outcome:** pending.
+> **Outcome** Retain Cargo defaults and panic unwinding. The measurements below cover the chosen profile.
 > **Handoff notes:** none.
 > **Edge changes 2026-12-22:** Dropped edge `std-project-split-project-lints`: bench and release profile need the final crate layout, which the last extraction fixes, not the lints Added edge `std-project-split-logic`: final crate layout; also writes crates/engine-project/Cargo.toml after the last extraction
-> **Outcome:** squashed into `train/v0.5.0` as #139 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
-> **Open:** #139 brings the bench only. Root measures extraction and the release profile candidates in a quiet session; the winning profile is set by a follow-up PR, which closes this node.
+> **Earlier benchmark** The benchmark was squashed into `train/v0.5.0` as #139 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
+> #139 provided the benchmark. #202 repairs the fixture and records the hosted profile comparison.
+> Hosted run 51894836148, job 160444465469 recorded 180 run medians. At 16384 entities, medians of five medians with Cargo defaults were 5.888 ms moving and 38.44 ms sprites. A single codegen unit reduced CLI size from 116004040 to 92824432 bytes but slowed sprite extraction by 14.57 to 24.24 percent. The thin LTO ranges overlapped the defaults. Keep 16 units, lto=false and unwind. See docs/testing.md in #202 for every size and profile.
+> The defaults step in run 51901449083 completed the locked engine-tooling release build on 7c04841e.
+> Merged as 091542d5 (#202). The [Linux workspace suite](https://github.com/Densetsu152637/Rust-Game-Engine/actions/runs/51909273534/job/160490667728) passed at e97677aa. The final three-profile comparison passed in run 51901449083.
 
 Acceptance:
-- [ ] extraction numbers recorded in Outcome
-- [ ] the chosen profile's numbers recorded
-- [ ] `cargo build --release -p engine-tooling --locked` with the chosen profile
-- [ ] `cargo test --workspace --locked`
+- [x] extraction numbers recorded in Outcome
+- [x] the chosen profile's numbers recorded
+- [x] `cargo build --release -p engine-tooling --locked` with the chosen profile
+- [x] `cargo test --workspace --locked`
 
 ### std-perf-render: render benchmarks and measured render changes
 

@@ -43,6 +43,8 @@ pub(crate) struct Upscaler {
     /// a history break the host requests explicitly.
     pub(super) native_sizes: Option<([u32; 2], [u32; 2])>,
     #[cfg(feature = "dlss")]
+    pub(super) reconstruction: Option<super::reconstruction::Stage>,
+    #[cfg(feature = "dlss")]
     pub(super) dlss: Option<dlss_stage::DlssStage>,
 }
 
@@ -57,6 +59,8 @@ impl Upscaler {
             failure: None,
             native_sizes: None,
             #[cfg(feature = "dlss")]
+            reconstruction: None,
+            #[cfg(feature = "dlss")]
             dlss: None,
         }
     }
@@ -69,6 +73,7 @@ impl Upscaler {
     pub fn set_device(&mut self, device: UpscalerDevice) {
         #[cfg(feature = "dlss")]
         {
+            self.reconstruction = None;
             self.dlss = None;
         }
         self.device = device;
@@ -504,6 +509,7 @@ mod tests {
                 runtime_dir: ".".into(),
                 log_dir: ".".into(),
                 frame_generation: None,
+                ray_reconstruction: false,
                 sr_unavailable: None,
                 frame_generation_fps: None,
             }));

@@ -34,6 +34,8 @@ mod material2d;
 mod particles;
 mod post;
 mod post_effects;
+#[cfg(feature = "dlss")]
+mod reconstruction;
 mod render;
 mod rt;
 mod scene3d;

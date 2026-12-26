@@ -16,7 +16,7 @@ success. Hosts retain their normal rendering path when setup fails.
 | --- | --- | --- |
 | Super Resolution / DLAA | Native NGX execution and desktop 3D renderer integration (`Camera3D.upscaler`), tested on Windows RTX 5080 | Jittered HDR color, clip depth, current-to-previous motion, temporal reset |
 | Frame Generation (2x and multi-frame) | Native NGX generation and desktop renderer/window integration (`Camera3D.frame_generation`, with or without SR), generation tested offscreen on Windows RTX 5080; deadline pacing needs human review | Backbuffer and HUD-less color, depth/motion, unjittered camera constants, reset, presentation pacing |
-| Ray Reconstruction | [Native Vulkan evaluation](dlss-rr.md) available, desktop integration pending | Noisy ray-traced lighting, diffuse/specular albedo, normals/roughness, depth/motion, camera matrices |
+| Ray Reconstruction | [Native Vulkan evaluation](dlss-rr.md) and [desktop integration](desktop-ray-reconstruction.md) via `DlssConfig.ray_reconstruction` (replaces SR, disables FG) | Noisy ray-traced lighting, diffuse/specular albedo, normals/roughness, depth/motion, camera matrices |
 | DLSS 5 neural rendering | Deferred by user: no SDK access | Requires NVIDIA's neural-rendering SDK/runtime/model access; do not infer its ABI |
 
 SDK support is not automatically engine support. In particular, the built-in
@@ -54,10 +54,11 @@ be GUID-shaped (`8-4-4-4-12` hexadecimal digits); other values are rejected
 before NGX loads. For Super Resolution, the runtime directory contains `nvngx_dlss.dll` on Windows or
 `libnvidia-ngx-dlss.so.310.9.16` on Linux. The Linux name is deliberately pinned
 to the SDK version this bridge was built against; a different runtime version
-needs that name updated in `native.rs` after it is validated. Frame generation
+needs that name updated in `runtime.rs` after it is validated. Frame generation
 needs `nvngx_dlssg.dll` on Windows or `libnvidia-ngx-dlssg.so.310.9.16` on
-Linux. Preflight rejects missing files and checks only the MZ or ELF magic
-bytes. A matching prefix proves neither loadability nor authenticity.
+Linux. Preflight requires regular files for all three plugins and checks their
+MZ or ELF magic bytes. On Linux it rejects FIFOs without waiting for a writer.
+A matching prefix proves neither loadability nor authenticity.
 Use trusted NVIDIA packages. The tested Windows runtime's Authenticode signature was valid
 and belonged to NVIDIA Corporation.
 
@@ -491,7 +492,8 @@ Set `DlssConfig.frame_generation_fps` to a nonzero output rate before device
 creation to cap both generated and real presents. The default is uncapped.
 Time spent acquiring a FIFO image counts toward the next deadline. Each
 successful present also establishes the minimum interval to the next one,
-including real-only frames while a batch is pending. Skipping a pair restarts
+including real-only frames while a batch is pending. Ray Reconstruction
+disables Frame Generation, so its device ignores this cap. Skipping a pair restarts
 FG history even if Super Resolution continued through the gap.
 A surface size or mode change restarts the cadence. The cap does not change
 the simulation step. Use `..Default::default()` in existing config literals.

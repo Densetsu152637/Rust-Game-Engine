@@ -36,6 +36,7 @@ pub(super) struct FrameInputs {
 }
 
 pub(super) struct Shared {
+    pub(super) reconstruction: Option<engine_render_rt::ReconstructionObserver>,
     pub(super) observer: Option<engine_render_rt::ReconstructionObserver>,
     pub(super) passes: Option<Passes>,
     pub(super) rt: Option<Arc<RtDevice>>,
@@ -62,6 +63,7 @@ pub(super) fn lock(shared: &Mutex<Shared>) -> MutexGuard<'_, Shared> {
 impl Shared {
     pub(super) fn new() -> Self {
         Self {
+            reconstruction: None,
             observer: None,
             passes: None,
             rt: None,
