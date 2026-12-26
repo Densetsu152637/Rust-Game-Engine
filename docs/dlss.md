@@ -55,9 +55,9 @@ before NGX loads. For Super Resolution, the runtime directory contains `nvngx_dl
 to the SDK version this bridge was built against; a different runtime version
 needs that name updated in `native.rs` after it is validated. Frame generation
 needs `nvngx_dlssg.dll` on Windows or `libnvidia-ngx-dlssg.so.310.9.16` on
-Linux. Missing or malformed
-files fail before native loading. This header check is not a signature check; use only trusted
-NVIDIA packages. The tested Windows runtime's Authenticode signature was valid
+Linux. Preflight rejects missing files and checks only the MZ or ELF magic
+bytes. A matching prefix proves neither loadability nor authenticity.
+Use trusted NVIDIA packages. The tested Windows runtime's Authenticode signature was valid
 and belonged to NVIDIA Corporation.
 
 ### Optional Linux Frame Generation packaging
@@ -517,12 +517,15 @@ Record the GPU, driver, OS, SDK version and printed measurements. The 640×384
 test checks camera-pan centroid error below two pixels and a white HUD with
 exact centre and edge samples within two byte levels of the real frame.
 For 2× generation it compares a generated midpoint with a native render.
-A moving red triangle reveals a blue pane over a green panel. Pixels where
-both layers contribute in the reference are compared in sRGB byte values.
+A moving red triangle reveals a blue pane over a green panel. Compare the
+pixels that change from red to blended across the two real frames in sRGB
+byte values. The native midpoint splits this strip into two regions so
+copying either endpoint fails. Also check the stationary blended area.
 
 | Region | Minimum pixels | Mean absolute RGB error |
 | --- | ---: | ---: |
 | Newly visible behind the triangle | 100 | < 50 |
+| Still covered by the triangle at midpoint | 100 | < 50 |
 | Blended at both endpoints | 1,000 | < 5 |
 
 These are regression thresholds for a synthetic scene. The exposed strip

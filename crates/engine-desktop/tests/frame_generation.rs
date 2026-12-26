@@ -492,48 +492,13 @@ mod ngx {
             None,
         )?;
         let reference = target.read_rgba(&renderer.gpu)?;
-        compare_panel(&reference, &previous, generated, current);
+        compare_panel(
+            &reference,
+            &previous.rgba8,
+            &generated.rgba8,
+            &current.rgba8,
+        )?;
         Ok(())
-    }
-
-    fn compare_panel(
-        reference: &[u8],
-        previous: &CapturedFrame,
-        generated: &CapturedFrame,
-        current: &CapturedFrame,
-    ) {
-        let blend = |p: &[u8]| p[0] < 40 && p[1] > 100 && p[2] > 100;
-        let mut exposed = Vec::new();
-        let mut stable = Vec::new();
-        for (i, native) in reference.chunks_exact(4).enumerate() {
-            if !blend(native) {
-                continue;
-            }
-            let rgb = 4 * i..4 * i + 3;
-            let before = &previous.rgba8[rgb.clone()];
-            let after = &current.rgba8[rgb.clone()];
-            let error = generated.rgba8[rgb]
-                .iter()
-                .zip(native)
-                .map(|(a, b)| f64::from(a.abs_diff(*b)))
-                .sum::<f64>()
-                / 3.0;
-            if before[0] > 200 && before[1] < 80 && before[2] < 80 && blend(after) {
-                exposed.push(error);
-            } else if blend(before) && blend(after) {
-                stable.push(error);
-            }
-        }
-        for (region, errors, minimum, limit) in [
-            ("disocclusion", exposed, 100, 50.0),
-            ("transparency", stable, 1000, 5.0),
-        ] {
-            let count = errors.len();
-            assert!(count >= minimum, "{region} mask too small: {count}");
-            let mae = errors.iter().sum::<f64>() / count as f64;
-            eprintln!("FG {region}: {count} pixels, RGB MAE {mae:.3}");
-            assert!(mae < limit, "{region} RGB MAE {mae} exceeds {limit}");
-        }
     }
 
     fn check_resets(renderer: &mut GpuRenderer, target: &OffscreenTarget) -> anyhow::Result<()> {
@@ -570,4 +535,76 @@ mod ngx {
         assert!(renderer.capture_generated()?.is_empty());
         Ok(())
     }
+}
+
+fn compare_panel(
+    reference: &[u8],
+    previous: &[u8],
+    generated: &[u8],
+    current: &[u8],
+) -> anyhow::Result<()> {
+    let blend = |p: &[u8]| p[0] < 40 && p[1] > 100 && p[2] > 100;
+    let red = |p: &[u8]| p[0] > 200 && p[1] < 80 && p[2] < 80;
+    let mut regions = [
+        ("disocclusion", 100, 50.0, 0usize, 0.0),
+        ("remaining foreground", 100, 50.0, 0, 0.0),
+        ("transparency", 1000, 5.0, 0, 0.0),
+    ];
+    for (i, native) in reference.chunks_exact(4).enumerate() {
+        let rgb = 4 * i..4 * i + 3;
+        let before = &previous[rgb.clone()];
+        if !blend(&current[rgb.clone()]) {
+            continue;
+        }
+        let region = if red(before) && blend(native) {
+            &mut regions[0]
+        } else if red(before) && red(native) {
+            &mut regions[1]
+        } else if blend(before) && blend(native) {
+            &mut regions[2]
+        } else {
+            continue;
+        };
+        let (_, _, _, count, sum) = region;
+        *count += 1;
+        *sum += generated[rgb]
+            .iter()
+            .zip(native)
+            .map(|(a, b)| f64::from(a.abs_diff(*b)))
+            .sum::<f64>()
+            / 3.0;
+    }
+    for (region, minimum, limit, count, sum) in regions {
+        anyhow::ensure!(count >= minimum, "{region} mask too small: {count}");
+        let mae = sum / count as f64;
+        eprintln!("FG {region}: {count} pixels, RGB MAE {mae:.3}");
+        anyhow::ensure!(mae < limit, "{region} RGB MAE {mae} exceeds {limit}");
+    }
+    Ok(())
+}
+
+#[test]
+fn panel_comparison_rejects_either_endpoint_as_midpoint() {
+    let frame = |red_pixels: usize| {
+        let mut bytes = [255, 0, 0, 255].repeat(red_pixels);
+        bytes.extend([0, 180, 180, 255].repeat(1200 - red_pixels));
+        bytes
+    };
+    let previous = frame(200);
+    let midpoint = frame(100);
+    let current = frame(0);
+    let check = |pixels: &[u8]| compare_panel(&midpoint, &previous, pixels, &current);
+    check(&midpoint).unwrap();
+    assert!(
+        check(&previous)
+            .unwrap_err()
+            .to_string()
+            .contains("disocclusion RGB MAE")
+    );
+    assert!(
+        check(&current)
+            .unwrap_err()
+            .to_string()
+            .contains("remaining foreground RGB MAE")
+    );
 }
