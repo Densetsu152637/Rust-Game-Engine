@@ -31,6 +31,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 mod buffers;
+pub mod caustics;
 mod config;
 mod error;
 mod extract;
