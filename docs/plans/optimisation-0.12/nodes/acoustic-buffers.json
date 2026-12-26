@@ -20,15 +20,17 @@
   "id": "acoustic-buffers",
   "issues": [],
   "kind": "pr",
-  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.\nMerged #236 into train/v0.12.0 at a7583c42. Checkboxes track release evidence separately.",
   "paths": [
     "crates/engine-acoustics-gpu/src/kernel.rs"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#236"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "large",
-  "status": "pending",
+  "status": "in review",
   "title": "Reuse ray dispatch and readback buffers without blocking the mixer"
 }

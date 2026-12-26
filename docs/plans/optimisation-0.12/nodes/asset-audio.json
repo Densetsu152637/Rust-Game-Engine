@@ -1,0 +1,34 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "asset-audio",
+      "text": "Route probes, reads and decode to bounded workers without blocking the mixer. Default file playback to bounded streaming, preserving explicit overrides, loops and procedural sources."
+    },
+    {
+      "done": false,
+      "origin": "asset-audio",
+      "text": "Verify underrun, seek, stop, replay, cancellation and memory limits. No GPU uploads of PCM. Keep acoustic geometry separate."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "io-workers"
+  ],
+  "group": "assets",
+  "id": "asset-audio",
+  "issues": [],
+  "kind": "pr",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "paths": [
+    "crates/engine-audio/src"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "Stream audio into RAM by default through persistent workers"
+}

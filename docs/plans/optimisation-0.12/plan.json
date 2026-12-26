@@ -36,6 +36,10 @@
     {
       "id": "world",
       "title": "world"
+    },
+    {
+      "id": "assets",
+      "title": "assets"
     }
   ],
   "moves": [],

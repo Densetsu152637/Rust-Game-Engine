@@ -18,16 +18,18 @@
   "id": "player-controls",
   "issues": [],
   "kind": "pr",
-  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.\nMerged #219 into train/v0.12.0 at 0df834c0. Checkboxes track release evidence separately.",
   "paths": [
     "crates/engine-audio/src/device.rs",
     "crates/engine-desktop/src/input/gamepad.rs"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#219"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "few-medium",
-  "status": "pending",
+  "status": "in review",
   "title": "Allow controller choice and audio output switching"
 }

@@ -25,15 +25,17 @@
   "id": "texture-residency",
   "issues": [],
   "kind": "pr",
-  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.\nOn Windows RTX 5080 Vulkan, f79c21c9 completed five runs of 224 frames per variant. Peak texture payload fell from 512 MiB to 64.5 MiB. Peak per-frame uploads fell from 512 MiB to 8 MiB. Median CPU ranges overlapped. Payload excludes driver overhead and staging.\nMerged #230 into train/v0.12.0 at f523a246. Checkboxes track release evidence separately.",
   "paths": [
     "crates/engine-render-pipeline/src/resources.rs"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#230"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "large",
-  "status": "pending",
+  "status": "in review",
   "title": "Stream high-detail material mips within a memory budget"
 }

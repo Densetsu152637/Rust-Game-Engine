@@ -23,15 +23,17 @@
   "id": "save-slots",
   "issues": [],
   "kind": "pr",
-  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.\nMerged #218 into train/v0.12.0 at a5140337. Checkboxes track release evidence separately.",
   "paths": [
     "crates/engine-project-core/src/persistence"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#218"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "minor-set",
-  "status": "pending",
+  "status": "in review",
   "title": "Delete local save slots safely with recovery copies"
 }

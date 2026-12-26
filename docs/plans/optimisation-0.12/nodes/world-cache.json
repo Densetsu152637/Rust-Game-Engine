@@ -24,11 +24,13 @@
   "paths": [
     "crates/engine-project-world/src/world/streaming/partition/proxy.rs"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#241"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "large",
-  "status": "pending",
+  "status": "in review",
   "title": "Persist generated mesh proxies under byte budgets"
 }

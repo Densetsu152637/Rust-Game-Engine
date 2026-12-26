@@ -1,0 +1,39 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "transfer-window",
+      "text": "Stream file ranges on pooled workers. Adapt in-flight bytes to measured completed throughput times latency within a hard global cap shared by reads, staging and readback."
+    },
+    {
+      "done": false,
+      "origin": "transfer-window",
+      "text": "Exercise slow consumers, priority changes, cancellation, oversized assets, short reads and failed uploads. Hold credits until completion and prove bounded peak usage."
+    },
+    {
+      "done": false,
+      "origin": "transfer-window",
+      "text": "Select a direct provider only with verified backend support. Test simulated supported and unsupported providers. Report the actual path and never infer physical bypass from a GPU destination."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "io-workers"
+  ],
+  "group": "assets",
+  "id": "transfer-window",
+  "issues": [],
+  "kind": "pr",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "paths": [
+    "crates/engine-cpu/src"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "Bound asynchronous graphics transfers by measured bandwidth"
+}

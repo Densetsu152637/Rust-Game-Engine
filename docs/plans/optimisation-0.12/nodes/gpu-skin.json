@@ -20,15 +20,17 @@
   "id": "gpu-skin",
   "issues": [],
   "kind": "pr",
-  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.\nBefore source reuse on 0f9df142, the 1M vertex RTX 5080 replay measured 38.3053–47.2164 ms for CPU and 56.9969–67.0987 ms for synchronous GPU deformation including readback. The cache revision 8160baea passed the GPU parity test. A post-cache performance run is outstanding. CPU remains the default.\nMerged #227 into train/v0.12.0 at 82eaf0d1. Checkboxes track release evidence separately.",
   "paths": [
     "crates/engine-project-sim/src/simulation/skinning.rs"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#227"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "large",
-  "status": "pending",
+  "status": "in review",
   "title": "Reuse mesh topology and optionally deform skinned meshes on GPU"
 }

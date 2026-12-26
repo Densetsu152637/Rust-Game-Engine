@@ -20,15 +20,17 @@
   "id": "world-lods",
   "issues": [],
   "kind": "pr",
-  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.\nMerged #237 into train/v0.12.0 at d503e27f. Checkboxes track release evidence separately.",
   "paths": [
     "crates/engine-streaming/src/manifest.rs"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#237"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "large",
-  "status": "pending",
+  "status": "in review",
   "title": "Select multiple distant mesh levels for ordinary scene cells"
 }

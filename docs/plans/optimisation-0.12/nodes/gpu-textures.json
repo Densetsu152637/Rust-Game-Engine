@@ -1,0 +1,42 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "gpu-textures",
+      "text": "Use range uploads by default for cooked images. Release CPU payloads including retained references after upload. Support optional bounded asynchronous readback on eviction and restore without disk reads."
+    },
+    {
+      "done": false,
+      "origin": "gpu-textures",
+      "text": "Exercise a texture larger than the transfer window, recreation, stale completions and cache pressure. Verify pixels and single ownership after each transfer, including forced requests."
+    },
+    {
+      "done": false,
+      "origin": "gpu-textures",
+      "text": "With default settings, test eviction to RAM and restoration without disk reads when capacity permits."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "asset-pack",
+    "asset-runtime",
+    "texture-residency",
+    "transfer-window"
+  ],
+  "group": "assets",
+  "id": "gpu-textures",
+  "issues": [],
+  "kind": "pr",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "paths": [
+    "crates/engine-desktop/src/renderer"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "Stream graphics textures into GPU storage and demote to RAM on eviction"
+}

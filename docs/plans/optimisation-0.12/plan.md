@@ -5,13 +5,13 @@
 
 ## Overview
 
-Nodes: 28. Revision: 1.
+Nodes: 39. Revision: 1.
 
 | Status | Nodes |
 | ------ | ----- |
-| pending | 28 |
-| in progress | 0 |
-| in review | 0 |
+| pending | 11 |
+| in progress | 1 |
+| in review | 27 |
 | blocked | 0 |
 | done | 0 |
 | owner-deferred | 0 |
@@ -22,74 +22,90 @@ Open gates: none.
 
 | ID | Title | Kind | Size | Status | Depends on | Security | PRs |
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
-| acceptance | Publish scenario comparisons and a verified capability guide | pr | large | pending | acoustic-buffers, asset-release, boss-lod, caustics, flow-fields, fluid-surface, gpu-skin, graph-authoring, instance-upload, interpolation, light-shafts, motion-history, player-controls, reflection-search, save-slots, shadow-culling, swarm-extraction, swarm-simulation, text-quality, texture-residency, timings, vfx-budget, vfx-resolution, world-render |  |  |
-| timings | Profile individual systems and callbacks and record replay costs | pr | few-medium | pending | none |  |  |
+| acceptance | Publish scenario comparisons and a verified capability guide | pr | large | pending | acoustic-buffers, asset-release, asset-triggers, boss-lod, caustics, flow-fields, fluid-surface, gpu-skin, graph-authoring, instance-upload, interpolation, io-audit, light-shafts, motion-history, player-controls, reflection-search, runtime-io, save-slots, shadow-culling, swarm-extraction, swarm-simulation, text-quality, texture-residency, timings, vfx-budget, vfx-resolution, world-render |  |  |
+| timings | Profile individual systems and callbacks and record replay costs | pr | few-medium | in review | none |  | Densetsu152637/Rust-Game-Engine#217 |
 
 ## swarms
 
 | ID | Title | Kind | Size | Status | Depends on | Security | PRs |
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
-| flow-fields | Share weighted grid flow fields across agents | pr | large | pending | timings |  |  |
-| instance-upload | Upload dirty instance ranges and reuse visibility scratch buffers | pr | few-medium | pending | timings |  |  |
-| interpolation | Expose presentation interpolation to custom rendering features | pr | few-medium | pending | none |  |  |
-| swarm-extraction | Update retained rigid transforms and bounds without rebuilding mesh records | pr | large | pending | timings |  |  |
-| swarm-simulation | Process homogeneous agents in chunks with bounded scheduling overhead | pr | large | pending | timings |  |  |
+| flow-fields | Share weighted grid flow fields across agents | pr | large | in review | timings |  | Densetsu152637/Rust-Game-Engine#225 |
+| instance-upload | Upload dirty instance ranges and reuse visibility scratch buffers | pr | few-medium | in review | timings |  | Densetsu152637/Rust-Game-Engine#233 |
+| interpolation | Expose presentation interpolation to custom rendering features | pr | few-medium | in review | none |  | Densetsu152637/Rust-Game-Engine#223 |
+| swarm-extraction | Update retained rigid transforms and bounds without rebuilding mesh records | pr | large | in review | timings |  | Densetsu152637/Rust-Game-Engine#228 |
+| swarm-simulation | Process homogeneous agents in chunks with bounded scheduling overhead | pr | large | in review | timings |  | Densetsu152637/Rust-Game-Engine#226 |
 
 ## boss
 
 | ID | Title | Kind | Size | Status | Depends on | Security | PRs |
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
-| boss-lod | Select skinned level of detail per region of one logical actor | pr | large | pending | timings |  |  |
-| gpu-skin | Reuse mesh topology and optionally deform skinned meshes on GPU | pr | large | pending | timings |  |  |
-| motion-history | Track previous deformed positions for temporal effects | pr | large | pending | gpu-skin |  |  |
-| texture-residency | Stream high-detail material mips within a memory budget | pr | large | pending | timings |  |  |
+| boss-lod | Select skinned level of detail per region of one logical actor | pr | large | in review | timings |  | Densetsu152637/Rust-Game-Engine#234 |
+| gpu-skin | Reuse mesh topology and optionally deform skinned meshes on GPU | pr | large | in review | timings |  | Densetsu152637/Rust-Game-Engine#227 |
+| motion-history | Track previous deformed positions for temporal effects | pr | large | in progress | gpu-skin |  |  |
+| texture-residency | Stream high-detail material mips within a memory budget | pr | large | in review | timings |  | Densetsu152637/Rust-Game-Engine#230 |
 
 ## lighting
 
 | ID | Title | Kind | Size | Status | Depends on | Security | PRs |
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
-| light-shafts | Adapt coloured volumetric shafts to light and view budgets | pr | large | pending | timings |  |  |
-| shadow-culling | Cull shadow casters by light and reuse unchanged static shadow maps | pr | few-medium | pending | timings |  |  |
+| light-shafts | Adapt coloured volumetric shafts to light and view budgets | pr | large | in review | timings |  | Densetsu152637/Rust-Game-Engine#229 |
+| shadow-culling | Cull shadow casters by light and reuse unchanged static shadow maps | pr | few-medium | in review | timings |  | Densetsu152637/Rust-Game-Engine#239 |
 
 ## effects
 
 | ID | Title | Kind | Size | Status | Depends on | Security | PRs |
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
-| caustics | Project bounded refractive caustics onto lit receivers | pr | large | pending | fluid-surface |  |  |
-| fluid-surface | Reconstruct visible fluid depth, thickness and normals | pr | large | pending | timings |  |  |
-| vfx-budget | Batch compatible emitter work and budget overdraw by screen coverage | pr | large | pending | timings |  |  |
-| vfx-resolution | Render soft effects at reduced resolution with depth-aware composition | pr | large | pending | timings |  |  |
+| caustics | Project bounded refractive caustics onto lit receivers | pr | large | in review | fluid-surface |  | Densetsu152637/Rust-Game-Engine#243 |
+| fluid-surface | Reconstruct visible fluid depth, thickness and normals | pr | large | in review | timings |  | Densetsu152637/Rust-Game-Engine#231 |
+| vfx-budget | Batch compatible emitter work and budget overdraw by screen coverage | pr | large | in review | timings |  | Densetsu152637/Rust-Game-Engine#235 |
+| vfx-resolution | Render soft effects at reduced resolution with depth-aware composition | pr | large | in review | timings |  | Densetsu152637/Rust-Game-Engine#240 |
 
 ## acoustics
 
 | ID | Title | Kind | Size | Status | Depends on | Security | PRs |
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
-| acoustic-buffers | Reuse ray dispatch and readback buffers without blocking the mixer | pr | large | pending | timings |  |  |
-| reflection-search | Cache reflection plane candidates and retain the strongest paths | pr | few-medium | pending | timings |  |  |
+| acoustic-buffers | Reuse ray dispatch and readback buffers without blocking the mixer | pr | large | in review | timings |  | Densetsu152637/Rust-Game-Engine#236 |
+| reflection-search | Cache reflection plane candidates and retain the strongest paths | pr | few-medium | in review | timings |  | Densetsu152637/Rust-Game-Engine#232 |
 
 ## player
 
 | ID | Title | Kind | Size | Status | Depends on | Security | PRs |
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
-| player-controls | Allow controller choice and audio output switching | pr | few-medium | pending | none |  |  |
-| save-slots | Delete local save slots safely with recovery copies | pr | minor-set | pending | none |  |  |
-| text-quality | Support accessible text ranges and translation variable checks | pr | few-medium | pending | none |  |  |
+| player-controls | Allow controller choice and audio output switching | pr | few-medium | in review | none |  | Densetsu152637/Rust-Game-Engine#219 |
+| save-slots | Delete local save slots safely with recovery copies | pr | minor-set | in review | none |  | Densetsu152637/Rust-Game-Engine#218 |
+| text-quality | Support accessible text ranges and translation variable checks | pr | few-medium | in review | none |  | Densetsu152637/Rust-Game-Engine#224 |
 
 ## tooling
 
 | ID | Title | Kind | Size | Status | Depends on | Security | PRs |
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
-| asset-release | Support JPEG glTF textures and configurable macOS release identifiers | pr | minor-set | pending | none |  |  |
-| graph-authoring | Create and register graphs and navigate diagnostics | pr | few-medium | pending | none |  |  |
+| asset-release | Support JPEG glTF textures and configurable macOS release identifiers | pr | minor-set | in review | none |  | Densetsu152637/Rust-Game-Engine#220 |
+| graph-authoring | Create and register graphs and navigate diagnostics | pr | few-medium | in review | none |  | Densetsu152637/Rust-Game-Engine#222 |
 
 ## world
 
 | ID | Title | Kind | Size | Status | Depends on | Security | PRs |
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
-| world-cache | Persist generated mesh proxies under byte budgets | pr | large | pending | world-lods |  |  |
-| world-lods | Select multiple distant mesh levels for ordinary scene cells | pr | large | pending | timings |  |  |
+| world-cache | Persist generated mesh proxies under byte budgets | pr | large | in review | world-lods |  | Densetsu152637/Rust-Game-Engine#241 |
+| world-lods | Select multiple distant mesh levels for ordinary scene cells | pr | large | in review | timings |  | Densetsu152637/Rust-Game-Engine#237 |
 | world-render | Prepare distant mesh batches in parallel and budget uploads | pr | large | pending | world-cache, world-workers |  |  |
-| world-workers | Load scene cells using a bounded prioritized worker pool | pr | large | pending | timings |  |  |
+| world-workers | Load scene cells using a bounded prioritized worker pool | pr | large | in review | timings |  | Densetsu152637/Rust-Game-Engine#238 |
+
+## assets
+
+| ID | Title | Kind | Size | Status | Depends on | Security | PRs |
+| -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
+| asset-audio | Stream audio into RAM by default through persistent workers | pr | large | pending | io-workers |  |  |
+| asset-pack | Cook range-readable graphics payloads for streaming | pr | large | in review | asset-release |  | Densetsu152637/Rust-Game-Engine#245 |
+| asset-runtime | Load runtime assets on demand with explicit residency destinations | pr | large | pending | io-workers |  |  |
+| asset-triggers | Force asset groups from gameplay and native events | pr | large | pending | asset-audio, gpu-meshes |  |  |
+| gpu-meshes | Stream static geometry and demote GPU buffers into the RAM cache | pr | large | pending | gpu-textures, motion-history, world-render |  |  |
+| gpu-textures | Stream graphics textures into GPU storage and demote to RAM on eviction | pr | large | pending | asset-pack, asset-runtime, texture-residency, transfer-window |  |  |
+| interactive-io | Isolate blocking editor and automation operations from compute | pr | large | pending | asset-pack, graph-authoring, io-workers |  |  |
+| io-audit | Prove CPU progress during concurrent OS file reads and writes | pr | large | pending | asset-triggers, interactive-io, runtime-io |  |  |
+| io-workers | Schedule runtime disk work on persistent priority workers | pr | large | in review | world-workers |  | Densetsu152637/Rust-Game-Engine#246 |
+| runtime-io | Move remaining gameplay disk access to persistent workers | pr | large | pending | asset-audio, asset-runtime, save-slots, world-cache |  |  |
+| transfer-window | Bound asynchronous graphics transfers by measured bandwidth | pr | large | pending | io-workers |  |  |
 
 ## Dependency graph
 
@@ -97,77 +113,115 @@ Open gates: none.
 graph TD
   n0["acceptance"]
   n1["acoustic-buffers"]
-  n2["asset-release"]
-  n3["boss-lod"]
-  n4["caustics"]
-  n5["flow-fields"]
-  n6["fluid-surface"]
-  n7["gpu-skin"]
-  n8["graph-authoring"]
-  n9["instance-upload"]
-  n10["interpolation"]
-  n11["light-shafts"]
-  n12["motion-history"]
-  n13["player-controls"]
-  n14["reflection-search"]
-  n15["save-slots"]
-  n16["shadow-culling"]
-  n17["swarm-extraction"]
-  n18["swarm-simulation"]
-  n19["text-quality"]
-  n20["texture-residency"]
-  n21["timings"]
-  n22["vfx-budget"]
-  n23["vfx-resolution"]
-  n24["world-cache"]
-  n25["world-lods"]
-  n26["world-render"]
-  n27["world-workers"]
+  n2["asset-audio"]
+  n3["asset-pack"]
+  n4["asset-release"]
+  n5["asset-runtime"]
+  n6["asset-triggers"]
+  n7["boss-lod"]
+  n8["caustics"]
+  n9["flow-fields"]
+  n10["fluid-surface"]
+  n11["gpu-meshes"]
+  n12["gpu-skin"]
+  n13["gpu-textures"]
+  n14["graph-authoring"]
+  n15["instance-upload"]
+  n16["interactive-io"]
+  n17["interpolation"]
+  n18["io-audit"]
+  n19["io-workers"]
+  n20["light-shafts"]
+  n21["motion-history"]
+  n22["player-controls"]
+  n23["reflection-search"]
+  n24["runtime-io"]
+  n25["save-slots"]
+  n26["shadow-culling"]
+  n27["swarm-extraction"]
+  n28["swarm-simulation"]
+  n29["text-quality"]
+  n30["texture-residency"]
+  n31["timings"]
+  n32["transfer-window"]
+  n33["vfx-budget"]
+  n34["vfx-resolution"]
+  n35["world-cache"]
+  n36["world-lods"]
+  n37["world-render"]
+  n38["world-workers"]
   n1 --> n0
-  n2 --> n0
-  n3 --> n0
   n4 --> n0
-  n5 --> n0
   n6 --> n0
   n7 --> n0
   n8 --> n0
   n9 --> n0
   n10 --> n0
-  n11 --> n0
   n12 --> n0
-  n13 --> n0
   n14 --> n0
   n15 --> n0
-  n16 --> n0
   n17 --> n0
   n18 --> n0
-  n19 --> n0
   n20 --> n0
   n21 --> n0
   n22 --> n0
   n23 --> n0
+  n24 --> n0
+  n25 --> n0
   n26 --> n0
-  n21 --> n1
-  n21 --> n3
-  n6 --> n4
-  n21 --> n5
-  n21 --> n6
-  n21 --> n7
-  n21 --> n9
+  n27 --> n0
+  n28 --> n0
+  n29 --> n0
+  n30 --> n0
+  n31 --> n0
+  n33 --> n0
+  n34 --> n0
+  n37 --> n0
+  n31 --> n1
+  n19 --> n2
+  n4 --> n3
+  n19 --> n5
+  n2 --> n6
+  n11 --> n6
+  n31 --> n7
+  n10 --> n8
+  n31 --> n9
+  n31 --> n10
+  n13 --> n11
   n21 --> n11
-  n7 --> n12
-  n21 --> n14
-  n21 --> n16
-  n21 --> n17
-  n21 --> n18
-  n21 --> n20
-  n21 --> n22
-  n21 --> n23
+  n37 --> n11
+  n31 --> n12
+  n3 --> n13
+  n5 --> n13
+  n30 --> n13
+  n32 --> n13
+  n31 --> n15
+  n3 --> n16
+  n14 --> n16
+  n19 --> n16
+  n6 --> n18
+  n16 --> n18
+  n24 --> n18
+  n38 --> n19
+  n31 --> n20
+  n12 --> n21
+  n31 --> n23
+  n2 --> n24
+  n5 --> n24
   n25 --> n24
-  n21 --> n25
-  n24 --> n26
-  n27 --> n26
-  n21 --> n27
+  n35 --> n24
+  n31 --> n26
+  n31 --> n27
+  n31 --> n28
+  n31 --> n30
+  n19 --> n32
+  n31 --> n33
+  n31 --> n34
+  n36 --> n35
+  n31 --> n36
+  n35 --> n37
+  n38 --> n37
+  n31 --> n38
 ```
 
 ## Nodes
@@ -179,7 +233,7 @@ graph TD
 - Size: large
 - Status: pending
 - Security: no
-- Depends on: `acoustic-buffers`, `asset-release`, `boss-lod`, `caustics`, `flow-fields`, `fluid-surface`, `gpu-skin`, `graph-authoring`, `instance-upload`, `interpolation`, `light-shafts`, `motion-history`, `player-controls`, `reflection-search`, `save-slots`, `shadow-culling`, `swarm-extraction`, `swarm-simulation`, `text-quality`, `texture-residency`, `timings`, `vfx-budget`, `vfx-resolution`, `world-render`
+- Depends on: `acoustic-buffers`, `asset-release`, `asset-triggers`, `boss-lod`, `caustics`, `flow-fields`, `fluid-surface`, `gpu-skin`, `graph-authoring`, `instance-upload`, `interpolation`, `io-audit`, `light-shafts`, `motion-history`, `player-controls`, `reflection-search`, `runtime-io`, `save-slots`, `shadow-culling`, `swarm-extraction`, `swarm-simulation`, `text-quality`, `texture-residency`, `timings`, `vfx-budget`, `vfx-resolution`, `world-render`
 - Aliases: none
 - Repos: none
 - Paths: `README.md`, `crates/engine-core/src/profile.rs`, `docs`
@@ -193,62 +247,146 @@ Acceptance:
 - [ ] Exercise a combined boss, swarm, particles, fluid, lighting and hall replay. Verify toggles, bounded resources and no stale histories. Reconcile README and rendering feature claims with tests.
 - [ ] Include world streaming as the seventh workload in both the published comparisons and the combined replay.
 - [ ] Publish the same support limits, quality presets, fallback diagnostics and default-compatibility checks for world streaming as for the original six workloads. Verify the release evidence covers all seven.
+- [ ] Apply the default streaming exception in release.md to earlier compatibility checks. Validate both destinations, stalled transfers and priority I/O under simultaneous workloads.
 
 ### acoustic-buffers: Reuse ray dispatch and readback buffers without blocking the mixer
 
 - Group: acoustics
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: in review
 - Security: no
 - Depends on: `timings`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-acoustics-gpu/src/kernel.rs`
+- PRs: `Densetsu152637/Rust-Game-Engine#236`
+- Issues: none
+
+> See release.md for the workload, comparison protocol and fallback requirements.
+> Merged #236 into train/v0.12.0 at a7583c42. Checkboxes track release evidence separately.
+
+Acceptance:
+- [ ] Compare impulse histograms across changing ray counts and dense halls. Clear active ranges, isolate timed-out submissions and exercise CPU fallback.
+- [ ] Record allocations, p95 GPU turnaround and mixer deadline misses. No waiting for GPU completion in the audio callback.
+
+### asset-audio: Stream audio into RAM by default through persistent workers
+
+- Group: assets
+- Kind: pr
+- Size: large
+- Status: pending
+- Security: no
+- Depends on: `io-workers`
+- Aliases: none
+- Repos: none
+- Paths: `crates/engine-audio/src`
 - PRs: none
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
 
 Acceptance:
-- [ ] Compare impulse histograms across changing ray counts and dense halls. Clear active ranges, isolate timed-out submissions and exercise CPU fallback.
-- [ ] Record allocations, p95 GPU turnaround and mixer deadline misses. No waiting for GPU completion in the audio callback.
+- [ ] Route probes, reads and decode to bounded workers without blocking the mixer. Default file playback to bounded streaming, preserving explicit overrides, loops and procedural sources.
+- [ ] Verify underrun, seek, stop, replay, cancellation and memory limits. No GPU uploads of PCM. Keep acoustic geometry separate.
+
+### asset-pack: Cook range-readable graphics payloads for streaming
+
+- Group: assets
+- Kind: pr
+- Size: large
+- Status: in review
+- Security: no
+- Depends on: `asset-release`
+- Aliases: none
+- Repos: none
+- Paths: `crates/engine-assets/src`
+- PRs: `Densetsu152637/Rust-Game-Engine#245`
+- Issues: none
+
+> See release.md for the workload, comparison protocol and fallback requirements.
+
+Acceptance:
+- [ ] Package static textures by mip and mesh buffers by range with version, bounds, format, digest and metadata. Support local and mounted references.
+- [ ] Round-trip against original loaders including row alignment, large payloads and LODs. Reject corruption, stale data and invalid ranges before allocation.
 
 ### asset-release: Support JPEG glTF textures and configurable macOS release identifiers
 
 - Group: tooling
 - Kind: pr
 - Size: minor-set
-- Status: pending
+- Status: in review
 - Security: no
 - Depends on: none
 - Aliases: none
 - Repos: none
 - Paths: `.github/workflows/release.yml`, `crates/engine-assets/src/import.rs`, `scripts/package/smoke-app.sh`
+- PRs: `Densetsu152637/Rust-Game-Engine#220`
+- Issues: none
+
+> See release.md for the workload, comparison protocol and fallback requirements.
+> Merged #220 into train/v0.12.0 at 08683373. Checkboxes track release evidence separately.
+
+Acceptance:
+- [ ] Import embedded and external JPEG textures under decoded size limits. Test corrupt inputs and retain existing PNG output.
+- [ ] Pass the existing bundle identifier override through release packaging and check Info.plist on macOS, preserving the default and signing boundaries.
+
+### asset-runtime: Load runtime assets on demand with explicit residency destinations
+
+- Group: assets
+- Kind: pr
+- Size: large
+- Status: pending
+- Security: no
+- Depends on: `io-workers`
+- Aliases: none
+- Repos: none
+- Paths: `crates/engine-project/src/runtime`
 - PRs: none
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
 
 Acceptance:
-- [ ] Import embedded and external JPEG textures under decoded size limits. Test corrupt inputs and retain existing PNG output.
-- [ ] Pass the existing bundle identifier override through release packaging and check Info.plist on macOS, preserving the default and signing boundaries.
+- [ ] Default game entry points to demand loading. Resolve mounted assets and dependencies for active scenes, cell changes and dynamic entities. Preserve strict editor validation and rollback.
+- [ ] Use stable handles with generation checks, deduplicated priority requests and explicit failures. Distinguish RAM-only data from graphics payloads and bound cached bytes.
+
+### asset-triggers: Force asset groups from gameplay and native events
+
+- Group: assets
+- Kind: pr
+- Size: large
+- Status: pending
+- Security: no
+- Depends on: `asset-audio`, `gpu-meshes`
+- Aliases: none
+- Repos: none
+- Paths: `crates/engine-project/src/runtime/events.rs`
+- PRs: none
+- Issues: none
+
+> See release.md for the workload, comparison protocol and fallback requirements.
+
+Acceptance:
+- [ ] Expose request, readiness, failure, cancel and release for native calls and authored event bindings with validated IDs. Promote existing work, pin until the last requester releases and enforce limits.
+- [ ] Exercise encounter, doorway and cutscene requests across scenes and cells. GPU readiness requires completed upload. Verify duplicates, missing IDs, pressure and stale completions.
 
 ### boss-lod: Select skinned level of detail per region of one logical actor
 
 - Group: boss
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: in review
 - Security: no
 - Depends on: `timings`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-desktop/src/renderer/scene3d.rs`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#234`
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
+> Merged #234 into train/v0.12.0 at ba54bde1. Checkboxes track release evidence separately.
 
 Acceptance:
 - [ ] An approach, orbit and retreat vary face, body and limb detail independently without cracks or visible oscillation. Missing levels retain a coarse fallback.
@@ -260,13 +398,13 @@ Acceptance:
 - Group: effects
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: in review
 - Security: no
 - Depends on: `fluid-surface`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-physics-render/src`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#243`
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
@@ -280,16 +418,17 @@ Acceptance:
 - Group: swarms
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: in review
 - Security: no
 - Depends on: `timings`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-navigation/src`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#225`
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
+> Merged #225 into train/v0.12.0 at 876bdac8. Checkboxes track release evidence separately.
 
 Acceptance:
 - [ ] Compare reachable cells and costs to independent shortest paths after obstacle and weight edits. Handle unreachable cells, ties and multiple destinations.
@@ -300,56 +439,102 @@ Acceptance:
 - Group: effects
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: in review
 - Security: no
 - Depends on: `timings`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-physics-render/src/fluid.rs`
+- PRs: `Densetsu152637/Rust-Game-Engine#231`
+- Issues: none
+
+> See release.md for the workload, comparison protocol and fallback requirements.
+> Merged #231 into train/v0.12.0 at 0134cfce. Checkboxes track release evidence separately.
+
+Acceptance:
+- [ ] Validate a moving pool, droplets, dry areas, depth discontinuities and an occluded surface. Expose targets only for requesting views.
+- [ ] Measure memory and GPU time by pixel coverage. Preserve the existing particle proxy fallback and simulation state.
+
+### gpu-meshes: Stream static geometry and demote GPU buffers into the RAM cache
+
+- Group: assets
+- Kind: pr
+- Size: large
+- Status: pending
+- Security: no
+- Depends on: `gpu-textures`, `motion-history`, `world-render`
+- Aliases: none
+- Repos: none
+- Paths: `crates/engine-render-pipeline/src`
 - PRs: none
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
 
 Acceptance:
-- [ ] Validate a moving pool, droplets, dry areas, depth discontinuities and an occluded surface. Expose targets only for requesting views.
-- [ ] Measure memory and GPU time by pixel coverage. Preserve the existing particle proxy fallback and simulation state.
+- [ ] Use the same transfer and residency lifecycle for mesh buffers, including LOD changes and reuse. Keep compact bounds and distinct CPU gameplay data only.
+- [ ] Exercise range upload, pressure, eviction, restore, device loss and cancellation. Compare output and account separately for CPU deformation and collision inputs.
+- [ ] With default settings, test eviction to RAM and restoration without disk reads when capacity permits.
 
 ### gpu-skin: Reuse mesh topology and optionally deform skinned meshes on GPU
 
 - Group: boss
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: in review
 - Security: no
 - Depends on: `timings`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-project-sim/src/simulation/skinning.rs`
+- PRs: `Densetsu152637/Rust-Game-Engine#227`
+- Issues: none
+
+> See release.md for the workload, comparison protocol and fallback requirements.
+> Before source reuse on 0f9df142, the 1M vertex RTX 5080 replay measured 38.3053–47.2164 ms for CPU and 56.9969–67.0987 ms for synchronous GPU deformation including readback. The cache revision 8160baea passed the GPU parity test. A post-cache performance run is outstanding. CPU remains the default.
+> Merged #227 into train/v0.12.0 at 82eaf0d1. Checkboxes track release evidence separately.
+
+Acceptance:
+- [ ] Compare CPU and GPU positions, normals, tangents, bounds and shadows across animated poses within documented tolerances.
+- [ ] Report CPU time, GPU time, topology allocations and upload bytes. Unsupported devices retain the CPU path.
+
+### gpu-textures: Stream graphics textures into GPU storage and demote to RAM on eviction
+
+- Group: assets
+- Kind: pr
+- Size: large
+- Status: pending
+- Security: no
+- Depends on: `asset-pack`, `asset-runtime`, `texture-residency`, `transfer-window`
+- Aliases: none
+- Repos: none
+- Paths: `crates/engine-desktop/src/renderer`
 - PRs: none
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
 
 Acceptance:
-- [ ] Compare CPU and GPU positions, normals, tangents, bounds and shadows across animated poses within documented tolerances.
-- [ ] Report CPU time, GPU time, topology allocations and upload bytes. Unsupported devices retain the CPU path.
+- [ ] Use range uploads by default for cooked images. Release CPU payloads including retained references after upload. Support optional bounded asynchronous readback on eviction and restore without disk reads.
+- [ ] Exercise a texture larger than the transfer window, recreation, stale completions and cache pressure. Verify pixels and single ownership after each transfer, including forced requests.
+- [ ] With default settings, test eviction to RAM and restoration without disk reads when capacity permits.
 
 ### graph-authoring: Create and register graphs and navigate diagnostics
 
 - Group: tooling
 - Kind: pr
 - Size: few-medium
-- Status: pending
+- Status: in review
 - Security: no
 - Depends on: none
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-editor-graph/src/canvas.rs`, `crates/engine-editor/src/portable/graph.rs`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#222`
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
+> Merged #222 into train/v0.12.0 at 91f3b917. Checkboxes track release evidence separately.
 
 Acceptance:
 - [ ] Save a named graph, reopen it from the catalog and roll back failed registration without losing existing files.
@@ -360,57 +545,125 @@ Acceptance:
 - Group: swarms
 - Kind: pr
 - Size: few-medium
-- Status: pending
+- Status: in review
 - Security: no
 - Depends on: `timings`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-render-pipeline/src/builtin/mesh`, `crates/engine-render-pipeline/src/visibility`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#233`
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
+> Windows RTX 5080 at b06a7bf4 passed both incremental GPU checks. Grouping reduced 10000 draws to 645 and 60000 to 3234 with exact pixel parity on the separated opaque fixture. Unchanged frames uploaded zero bytes.
+> Merged #233 into train/v0.12.0 at 7e4d0746. Checkboxes track release evidence separately.
 
 Acceptance:
 - [ ] Measure bytes uploaded and allocations for static, sparse and reordered instances. Fall back to full uploads after unstable ordering or heavy churn.
 - [ ] Exercise two views and frames in flight with Hi-Z on and off. Preserve transparent order and opaque visibility without overwriting live buffers.
 - [ ] Compare grouped instancing against one draw per compatible agent at 10k and 60k. Require fewer draws, identical visibility and preserved transparency order.
 
-### interpolation: Expose presentation interpolation to custom rendering features
+### interactive-io: Isolate blocking editor and automation operations from compute
 
-- Group: swarms
+- Group: assets
 - Kind: pr
-- Size: few-medium
+- Size: large
 - Status: pending
 - Security: no
-- Depends on: none
+- Depends on: `asset-pack`, `graph-authoring`, `io-workers`
 - Aliases: none
 - Repos: none
-- Paths: `crates/engine-desktop/src/interpolation.rs`, `crates/engine-render-pipeline/src/context.rs`
+- Paths: `crates/engine-editor/src`
 - PRs: none
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
 
 Acceptance:
+- [ ] Audit editor, import, graph, project document and MCP reads and writes. Submit whole blocking operations from responsive paths to the existing I/O pool, leaving native async paths and isolated CLI workers alone.
+- [ ] Trace repeated open, import, graph creation, failed registration and atomic save. Preserve confinement, rollback, request ordering and error handling.
+
+### interpolation: Expose presentation interpolation to custom rendering features
+
+- Group: swarms
+- Kind: pr
+- Size: few-medium
+- Status: in review
+- Security: no
+- Depends on: none
+- Aliases: none
+- Repos: none
+- Paths: `crates/engine-desktop/src/interpolation.rs`, `crates/engine-render-pipeline/src/context.rs`
+- PRs: `Densetsu152637/Rust-Game-Engine#223`
+- Issues: none
+
+> See release.md for the workload, comparison protocol and fallback requirements.
+> The Windows GPU test at ea0bb906 reported a matching scene and custom conveyor fraction of 0.25. The adapter name was not logged.
+> Merged #223 into train/v0.12.0 at 95870057. Checkboxes track release evidence separately.
+
+Acceptance:
 - [ ] A custom conveyor and a built-in mesh stay aligned across a 30 Hz simulation and 144 Hz presentation replay.
 - [ ] Expose previous state access and the same interpolation fraction. Teleport, pause, first frame and entity reuse never interpolate stale data.
+
+### io-audit: Prove CPU progress during concurrent OS file reads and writes
+
+- Group: assets
+- Kind: pr
+- Size: large
+- Status: pending
+- Security: no
+- Depends on: `asset-triggers`, `interactive-io`, `runtime-io`
+- Aliases: none
+- Repos: none
+- Paths: `crates/engine-cpu/src`
+- PRs: none
+- Issues: none
+
+> See release.md for the workload, comparison protocol and fallback requirements.
+
+Acceptance:
+- [ ] Audit engine-owned disk access across production crates and templates, including platform startup, compiler, packaging, diagnostics and metadata. Fix remaining blocking work on responsive threads. Verify ordinary OS operations stay direct inside isolated jobs.
+- [ ] Run a hosted contention replay with real concurrent reads and writes, stalled I/O workers, forced loading, audio and CPU tasks. Check progress, bounded memory, recovery and shutdown. Report queue delay, throughput and CPU latency distributions with a baseline.
+- [ ] Verify there are no new file wrappers or disk schedulers. Check priority and byte admission before direct submission to the existing executor.
+
+### io-workers: Schedule runtime disk work on persistent priority workers
+
+- Group: assets
+- Kind: pr
+- Size: large
+- Status: in review
+- Security: no
+- Depends on: `world-workers`
+- Aliases: none
+- Repos: none
+- Paths: `crates/engine-cpu/src/pools.rs`
+- PRs: `Densetsu152637/Rust-Game-Engine#246`
+- Issues: none
+
+> See release.md for the workload, comparison protocol and fallback requirements.
+
+Acceptance:
+- [ ] Bound queue, concurrency and bytes before work begins. Reuse workers, reserve urgent capacity, prevent starvation and handle cancellation, failure and shutdown without hanging.
+- [ ] Route world reads and cache operations through reusable workers. Compare cold and warm priority delay and prove saturation never blocks a frame or spawns per request.
+- [ ] Submit admitted blocking operations directly to Bevy IoTaskPool. Demonstrate compute progress while file workers stall, including pool bootstrap and single-worker configurations.
 
 ### light-shafts: Adapt coloured volumetric shafts to light and view budgets
 
 - Group: lighting
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: in review
 - Security: no
 - Depends on: `timings`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-render-pipeline/src/fog/froxel.rs`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#229`
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
+> At 5cf5a5b3, RTX 5080 driver 621.47 at 1080p completed 3600 measured frames across three variants. Keeping the original grid and limiting local lights to two changed end-to-end median ranges from 46.3784–48.4648 ms to 34.8450–35.9227 ms including readbacks. GPU ranges overlapped, camera-cut residual zero.
+> Merged #229 into train/v0.12.0 at a2a772fb. Checkboxes track release evidence separately.
 
 Acceptance:
 - [ ] Exercise red and blue spotlights, a shadowed sun and moving occluders. Verify RGB separation, depth occlusion and history rejection after a cut.
@@ -421,7 +674,7 @@ Acceptance:
 - Group: boss
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: in progress
 - Security: no
 - Depends on: `gpu-skin`
 - Aliases: none
@@ -441,16 +694,17 @@ Acceptance:
 - Group: player
 - Kind: pr
 - Size: few-medium
-- Status: pending
+- Status: in review
 - Security: no
 - Depends on: none
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-audio/src/device.rs`, `crates/engine-desktop/src/input/gamepad.rs`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#219`
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
+> Merged #219 into train/v0.12.0 at 0df834c0. Checkboxes track release evidence separately.
 
 Acceptance:
 - [ ] Select a connected controller, suppress held buttons through neutral and test hot unplug and reconnect.
@@ -461,36 +715,60 @@ Acceptance:
 - Group: acoustics
 - Kind: pr
 - Size: few-medium
-- Status: pending
+- Status: in review
 - Security: no
 - Depends on: `timings`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-acoustics/src/image_source.rs`
+- PRs: `Densetsu152637/Rust-Game-Engine#232`
+- Issues: none
+
+> See release.md for the workload, comparison protocol and fallback requirements.
+> Merged #232 into train/v0.12.0 at 1e635411. Checkboxes track release evidence separately.
+
+Acceptance:
+- [ ] In a hall with a moving listener, compare strongest K paths, delays, gains and tie breaks against exhaustive sorting. Revalidate listener visibility each update.
+- [ ] Invalidate discovery for geometry, dynamic state, source pose and quality changes. Measure cache hits, memory and p95 search latency.
+
+### runtime-io: Move remaining gameplay disk access to persistent workers
+
+- Group: assets
+- Kind: pr
+- Size: large
+- Status: pending
+- Security: no
+- Depends on: `asset-audio`, `asset-runtime`, `save-slots`, `world-cache`
+- Aliases: none
+- Repos: none
+- Paths: `crates/engine-project/src`
 - PRs: none
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
 
 Acceptance:
-- [ ] In a hall with a moving listener, compare strongest K paths, delays, gains and tie breaks against exhaustive sorting. Revalidate listener visibility each update.
-- [ ] Invalidate discovery for geometry, dynamic state, source pose and quality changes. Measure cache hits, memory and p95 search latency.
+- [ ] Inventory runtime disk paths. Move saves, loads, scene reads and other gameplay file I/O onto warm workers with bounded queues and nonblocking completion.
+- [ ] Verify ordered atomic writes, cancellation, error propagation, shutdown and frame responsiveness under contention. Document synchronous tooling and explicit blocking compatibility boundaries.
+- [ ] Run an integrated audit with thread attribution for startup, scene and cache reads, saves and slot deletion. Prove workers are reused in steady state.
+- [ ] Attribute cold cache fill, writes, atomic renames and pressure eviction deletes to persistent workers in the integrated audit.
 
 ### save-slots: Delete local save slots safely with recovery copies
 
 - Group: player
 - Kind: pr
 - Size: minor-set
-- Status: pending
+- Status: in review
 - Security: no
 - Depends on: none
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-project-core/src/persistence`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#218`
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
+> Merged #218 into train/v0.12.0 at a5140337. Checkboxes track release evidence separately.
 
 Acceptance:
 - [ ] Remove primary and recovery copies under the slot lock. Handle missing slots, invalid paths, concurrent access and interruption.
@@ -502,16 +780,17 @@ Acceptance:
 - Group: lighting
 - Kind: pr
 - Size: few-medium
-- Status: pending
+- Status: in review
 - Security: no
 - Depends on: `timings`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-render-pipeline/src/pipeline/view_stages.rs`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#239`
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
+> Merged #239 into train/v0.12.0 at 31b4a086. Checkboxes track release evidence separately.
 
 Acceptance:
 - [ ] Compare images and caster counts in a static hall, then move a caster, change a light, repack the atlas and move the camera across cascades.
@@ -522,16 +801,17 @@ Acceptance:
 - Group: swarms
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: in review
 - Security: no
 - Depends on: `timings`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-project/src/runtime/retained.rs`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#228`
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
+> Merged #228 into train/v0.12.0 at 424ef278. Checkboxes track release evidence separately.
 
 Acceptance:
 - [ ] Compare full and incremental extraction for 1% and 100% moving agents. Include reparenting, visibility, despawn and mesh changes.
@@ -542,16 +822,17 @@ Acceptance:
 - Group: swarms
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: in review
 - Security: no
 - Depends on: `timings`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-core/src`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#226`
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
+> Merged #226 into train/v0.12.0 at 1f434175. Checkboxes track release evidence separately.
 
 Acceptance:
 - [ ] Run identical seeded 10k and 60k swarms with serial and batched processing. Compare authoritative state hashes every tick.
@@ -562,16 +843,17 @@ Acceptance:
 - Group: player
 - Kind: pr
 - Size: few-medium
-- Status: pending
+- Status: in review
 - Security: no
 - Depends on: none
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-desktop/src/accessibility.rs`, `crates/engine-locale/src/localizer.rs`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#224`
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
+> Merged #224 into train/v0.12.0 at 86603da8. Checkboxes track release evidence separately.
 
 Acceptance:
 - [ ] Round-trip a partial selection with multibyte text through the accessibility adapter without resetting both endpoints.
@@ -582,16 +864,18 @@ Acceptance:
 - Group: boss
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: in review
 - Security: no
 - Depends on: `timings`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-render-pipeline/src/resources.rs`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#230`
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
+> On Windows RTX 5080 Vulkan, f79c21c9 completed five runs of 224 frames per variant. Peak texture payload fell from 512 MiB to 64.5 MiB. Peak per-frame uploads fell from 512 MiB to 8 MiB. Median CPU ranges overlapped. Payload excludes driver overhead and staging.
+> Merged #230 into train/v0.12.0 at f523a246. Checkboxes track release evidence separately.
 
 Acceptance:
 - [ ] Budget texture residency and per-frame uploads. Retain a coarse mip while detail loads and evict only resources safe to release.
@@ -603,36 +887,59 @@ Acceptance:
 - Group: measurement
 - Kind: pr
 - Size: few-medium
-- Status: pending
+- Status: in review
 - Security: no
 - Depends on: none
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-core/src/profile.rs`
+- PRs: `Densetsu152637/Rust-Game-Engine#217`
+- Issues: none
+
+> See release.md for the workload, comparison protocol and fallback requirements.
+> Merged #217 into train/v0.12.0 at 401f572c. Checkboxes track release evidence separately.
+
+Acceptance:
+- [ ] Named callbacks appear under their stage and disabled collection adds no per-callback allocations.
+- [ ] A deterministic replay reports CPU and GPU times separately when available, frame percentiles, upload bytes, allocations and device information. Missing counters are explicitly unavailable.
+
+### transfer-window: Bound asynchronous graphics transfers by measured bandwidth
+
+- Group: assets
+- Kind: pr
+- Size: large
+- Status: pending
+- Security: no
+- Depends on: `io-workers`
+- Aliases: none
+- Repos: none
+- Paths: `crates/engine-cpu/src`
 - PRs: none
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
 
 Acceptance:
-- [ ] Named callbacks appear under their stage and disabled collection adds no per-callback allocations.
-- [ ] A deterministic replay reports CPU and GPU times separately when available, frame percentiles, upload bytes, allocations and device information. Missing counters are explicitly unavailable.
+- [ ] Stream file ranges on pooled workers. Adapt in-flight bytes to measured completed throughput times latency within a hard global cap shared by reads, staging and readback.
+- [ ] Exercise slow consumers, priority changes, cancellation, oversized assets, short reads and failed uploads. Hold credits until completion and prove bounded peak usage.
+- [ ] Select a direct provider only with verified backend support. Test simulated supported and unsupported providers. Report the actual path and never infer physical bypass from a GPU destination.
 
 ### vfx-budget: Batch compatible emitter work and budget overdraw by screen coverage
 
 - Group: effects
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: in review
 - Security: no
 - Depends on: `timings`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-render-pipeline/src/particles/gpu.rs`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#235`
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
+> Merged #235 into train/v0.12.0 at 0032af8f. Checkboxes track release evidence separately.
 
 Acceptance:
 - [ ] Compare sparse, dense and multi-tick bursts using identical seeds. Preserve per-tick simulation, transparent ordering and depth rules.
@@ -643,16 +950,17 @@ Acceptance:
 - Group: effects
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: in review
 - Security: no
 - Depends on: `timings`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-render-pipeline/src/particles`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#240`
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
+> Merged #240 into train/v0.12.0 at 64e13dd7. Checkboxes track release evidence separately.
 
 Acceptance:
 - [ ] Compare full and half resolution smoke against opaque edges and moving characters. Keep sparks, text and important attack cues sharp.
@@ -663,13 +971,13 @@ Acceptance:
 - Group: world
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: in review
 - Security: no
 - Depends on: `world-lods`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-project-world/src/world/streaming/partition/proxy.rs`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#241`
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
@@ -683,16 +991,17 @@ Acceptance:
 - Group: world
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: in review
 - Security: no
 - Depends on: `timings`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-streaming/src/manifest.rs`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#237`
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
+> Merged #237 into train/v0.12.0 at d503e27f. Checkboxes track release evidence separately.
 
 Acceptance:
 - [ ] Accept existing single-proxy manifests and optional multi-level static mesh proxies. Select by projected error with hysteresis for multiple cameras.
@@ -723,16 +1032,17 @@ Acceptance:
 - Group: world
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: in review
 - Security: no
 - Depends on: `timings`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-project-world/src/world/streaming/partition/load.rs`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#238`
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
+> Merged #238 into train/v0.12.0 at 8aaefc1d. Checkboxes track release evidence separately.
 
 Acceptance:
 - [ ] Replace per-load thread creation with bounded cancellable jobs. Prioritize visible near cells and keep deterministic main-thread world mutations.

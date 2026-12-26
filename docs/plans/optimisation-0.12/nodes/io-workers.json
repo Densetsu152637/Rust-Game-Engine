@@ -1,0 +1,41 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "io-workers",
+      "text": "Bound queue, concurrency and bytes before work begins. Reuse workers, reserve urgent capacity, prevent starvation and handle cancellation, failure and shutdown without hanging."
+    },
+    {
+      "done": false,
+      "origin": "io-workers",
+      "text": "Route world reads and cache operations through reusable workers. Compare cold and warm priority delay and prove saturation never blocks a frame or spawns per request."
+    },
+    {
+      "done": false,
+      "origin": "io-workers",
+      "text": "Submit admitted blocking operations directly to Bevy IoTaskPool. Demonstrate compute progress while file workers stall, including pool bootstrap and single-worker configurations."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "world-workers"
+  ],
+  "group": "assets",
+  "id": "io-workers",
+  "issues": [],
+  "kind": "pr",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "paths": [
+    "crates/engine-cpu/src/pools.rs"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#246"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "in review",
+  "title": "Schedule runtime disk work on persistent priority workers"
+}

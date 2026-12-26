@@ -1,0 +1,41 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "gpu-meshes",
+      "text": "Use the same transfer and residency lifecycle for mesh buffers, including LOD changes and reuse. Keep compact bounds and distinct CPU gameplay data only."
+    },
+    {
+      "done": false,
+      "origin": "gpu-meshes",
+      "text": "Exercise range upload, pressure, eviction, restore, device loss and cancellation. Compare output and account separately for CPU deformation and collision inputs."
+    },
+    {
+      "done": false,
+      "origin": "gpu-meshes",
+      "text": "With default settings, test eviction to RAM and restoration without disk reads when capacity permits."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "gpu-textures",
+    "motion-history",
+    "world-render"
+  ],
+  "group": "assets",
+  "id": "gpu-meshes",
+  "issues": [],
+  "kind": "pr",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "paths": [
+    "crates/engine-render-pipeline/src"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "Stream static geometry and demote GPU buffers into the RAM cache"
+}

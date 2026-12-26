@@ -25,15 +25,17 @@
   "id": "boss-lod",
   "issues": [],
   "kind": "pr",
-  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.\nMerged #234 into train/v0.12.0 at ba54bde1. Checkboxes track release evidence separately.",
   "paths": [
     "crates/engine-desktop/src/renderer/scene3d.rs"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#234"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "large",
-  "status": "pending",
+  "status": "in review",
   "title": "Select skinned level of detail per region of one logical actor"
 }
