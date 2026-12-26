@@ -71,8 +71,13 @@ impl GraphCanvas {
         }
         egui::CollapsingHeader::new("Properties, variables and connections")
             .default_open(true)
-            .show(ui, |ui| self.inspector(ui, session));
-        self.canvas(ui, session, target.as_ref());
+            .show(ui, |ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt("graph_inspector")
+                    .max_height(ui.available_height() / 2.0)
+                    .show(ui, |ui| self.inspector(ui, session));
+            });
+        ui.scope(|ui| self.canvas(ui, session, target.as_ref()));
     }
     fn toolbar(&mut self, ui: &mut egui::Ui, session: &mut GraphSession) {
         ui.strong(&session.kind().name);
@@ -357,10 +362,10 @@ impl GraphCanvas {
         }
     }
     fn canvas(&mut self, ui: &mut egui::Ui, session: &mut GraphSession, target: Option<&NodeId>) {
-        let (rect, background) = ui.allocate_exact_size(
-            ui.available_size().max(Vec2::new(200.0, 250.0)),
-            Sense::click_and_drag(),
-        );
+        let size = ui.available_size();
+        let (rect, background) = ui.allocate_exact_size(size, Sense::click_and_drag());
+        let rect = rect.intersect(ui.clip_rect());
+        ui.shrink_clip_rect(rect);
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 0.0, Color32::from_rgb(23, 26, 32));
         if background.dragged_by(egui::PointerButton::Middle) {
@@ -472,7 +477,7 @@ impl GraphCanvas {
         position: [f32; 2],
     ) {
         let response = ui.interact(
-            header,
+            header.intersect(ui.clip_rect()),
             Id::unique(("graph_node", node.id.as_str())),
             Sense::click_and_drag(),
         );
@@ -498,6 +503,10 @@ impl GraphCanvas {
         if response.drag_stopped()
             && let Some((id, start, _, delta)) = self.drag.take()
         {
+            let pointer = ui.input(|i| i.pointer.interact_pos());
+            if !pointer.is_some_and(|p| ui.clip_rect().contains(p)) {
+                return;
+            }
             self.commit(
                 session,
                 &[GraphEdit::SetPosition {
@@ -516,7 +525,7 @@ impl GraphCanvas {
         input: bool,
         center: Pos2,
     ) {
-        let hit = Rect::from_center_size(center, Vec2::splat(18.0));
+        let hit = Rect::from_center_size(center, Vec2::splat(18.0)).intersect(ui.clip_rect());
         let response = ui.interact(
             hit,
             Id::unique(("graph_port", reference.node.as_str(), &reference.port)),
