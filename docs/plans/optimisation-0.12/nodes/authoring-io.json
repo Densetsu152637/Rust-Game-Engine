@@ -9,12 +9,18 @@
       "done": false,
       "origin": "authoring-io",
       "text": "Verify thread attribution across repeated opens, imports and writes. Preserve transaction rollback, path restrictions and public errors."
+    },
+    {
+      "done": false,
+      "origin": "authoring-io",
+      "text": "Verify worker attribution on graph creation, reopening and rollback after failed registration."
     }
   ],
   "aliases": [],
   "blockedReason": "",
   "depends": [
     "asset-pack",
+    "graph-authoring",
     "io-workers"
   ],
   "group": "assets",

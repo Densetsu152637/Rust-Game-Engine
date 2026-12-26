@@ -77,6 +77,7 @@ digraph plan {
   "asset-audio" -> "asset-triggers";
   "gpu-meshes" -> "asset-triggers";
   "asset-pack" -> "authoring-io";
+  "graph-authoring" -> "authoring-io";
   "io-workers" -> "authoring-io";
   "timings" -> "boss-lod";
   "fluid-surface" -> "caustics";

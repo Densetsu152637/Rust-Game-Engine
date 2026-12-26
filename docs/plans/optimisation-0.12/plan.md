@@ -99,7 +99,7 @@ Open gates: none.
 | asset-pack | Cook range-readable graphics payloads for streaming | pr | large | in progress | asset-release |  |  |
 | asset-runtime | Load runtime assets on demand with explicit residency destinations | pr | large | pending | io-workers |  |  |
 | asset-triggers | Force asset groups from gameplay and native events | pr | large | pending | asset-audio, gpu-meshes |  |  |
-| authoring-io | Pool editor, import and document I/O | pr | large | pending | asset-pack, io-workers |  |  |
+| authoring-io | Pool editor, import and document I/O | pr | large | pending | asset-pack, graph-authoring, io-workers |  |  |
 | gpu-meshes | Stream static geometry and demote GPU buffers into the RAM cache | pr | large | pending | gpu-textures, motion-history, world-render |  |  |
 | gpu-textures | Stream graphics textures into GPU storage and demote to RAM on eviction | pr | large | pending | asset-pack, asset-runtime, texture-residency, transfer-window |  |  |
 | io-audit | Enforce engine-wide pooled file access in CI | pr | large | pending | asset-triggers, authoring-io, mcp-io, platform-io, runtime-io, tooling-io |  |  |
@@ -190,6 +190,7 @@ graph TD
   n2 --> n6
   n12 --> n6
   n3 --> n7
+  n15 --> n7
   n19 --> n7
   n33 --> n8
   n11 --> n9
@@ -390,7 +391,7 @@ Acceptance:
 - Size: large
 - Status: pending
 - Security: no
-- Depends on: `asset-pack`, `io-workers`
+- Depends on: `asset-pack`, `graph-authoring`, `io-workers`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-editor/src`
@@ -402,6 +403,7 @@ Acceptance:
 Acceptance:
 - [ ] Run project document, graph, model import, generated content, editor settings and recent-file operations on persistent workers including directory and metadata access.
 - [ ] Verify thread attribution across repeated opens, imports and writes. Preserve transaction rollback, path restrictions and public errors.
+- [ ] Verify worker attribution on graph creation, reopening and rollback after failed registration.
 
 ### boss-lod: Select skinned level of detail per region of one logical actor
 
