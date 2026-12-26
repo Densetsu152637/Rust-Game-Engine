@@ -89,6 +89,8 @@ digraph plan {
   "timings" -> "reflection-search";
   "asset-audio" -> "runtime-io";
   "asset-runtime" -> "runtime-io";
+  "save-slots" -> "runtime-io";
+  "world-cache" -> "runtime-io";
   "timings" -> "shadow-culling";
   "timings" -> "swarm-extraction";
   "timings" -> "swarm-simulation";

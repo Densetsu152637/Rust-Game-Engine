@@ -9,6 +9,11 @@
       "done": false,
       "origin": "transfer-window",
       "text": "Exercise slow consumers, priority changes, cancellation, oversized assets, short reads and failed uploads. Hold credits until completion and prove bounded peak usage."
+    },
+    {
+      "done": false,
+      "origin": "transfer-window",
+      "text": "Select a direct provider only with verified backend support. Test simulated supported and unsupported providers. Report the actual path and never infer physical bypass from a GPU destination."
     }
   ],
   "aliases": [],

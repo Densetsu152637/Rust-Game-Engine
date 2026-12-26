@@ -102,7 +102,7 @@ Open gates: none.
 | gpu-meshes | Stream static geometry and demote GPU buffers into the RAM cache | pr | large | pending | gpu-textures, motion-history, world-render |  |  |
 | gpu-textures | Stream graphics textures into GPU storage and demote to RAM on eviction | pr | large | pending | asset-pack, asset-runtime, texture-residency, transfer-window |  |  |
 | io-workers | Schedule runtime disk work on persistent priority workers | pr | large | pending | world-workers |  |  |
-| runtime-io | Move remaining gameplay disk access to persistent workers | pr | large | pending | asset-audio, asset-runtime |  |  |
+| runtime-io | Move remaining gameplay disk access to persistent workers | pr | large | pending | asset-audio, asset-runtime, save-slots, world-cache |  |  |
 | transfer-window | Bound asynchronous graphics transfers by measured bandwidth | pr | large | pending | io-workers |  |  |
 
 ## Dependency graph
@@ -197,6 +197,8 @@ graph TD
   n29 --> n21
   n2 --> n22
   n5 --> n22
+  n23 --> n22
+  n33 --> n22
   n29 --> n24
   n29 --> n25
   n29 --> n26
@@ -456,6 +458,7 @@ Acceptance:
 Acceptance:
 - [ ] Use the same transfer and residency lifecycle for mesh buffers, including LOD changes and reuse. Keep compact bounds and distinct CPU gameplay data only.
 - [ ] Exercise range upload, pressure, eviction, restore, device loss and cancellation. Compare output and account separately for CPU deformation and collision inputs.
+- [ ] With default settings, test eviction to RAM and restoration without disk reads when capacity permits.
 
 ### gpu-skin: Reuse mesh topology and optionally deform skinned meshes on GPU
 
@@ -497,6 +500,7 @@ Acceptance:
 Acceptance:
 - [ ] Use range uploads by default for cooked images. Release CPU payloads including retained references after upload. Support optional bounded asynchronous readback on eviction and restore without disk reads.
 - [ ] Exercise a texture larger than the transfer window, recreation, stale completions and cache pressure. Verify pixels and single ownership after each transfer, including forced requests.
+- [ ] With default settings, test eviction to RAM and restoration without disk reads when capacity permits.
 
 ### graph-authoring: Create and register graphs and navigate diagnostics
 
@@ -669,7 +673,7 @@ Acceptance:
 - Size: large
 - Status: pending
 - Security: no
-- Depends on: `asset-audio`, `asset-runtime`
+- Depends on: `asset-audio`, `asset-runtime`, `save-slots`, `world-cache`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-project/src`
@@ -681,6 +685,7 @@ Acceptance:
 Acceptance:
 - [ ] Inventory runtime disk paths. Move saves, loads, scene reads and other gameplay file I/O onto warm workers with bounded queues and nonblocking completion.
 - [ ] Verify ordered atomic writes, cancellation, error propagation, shutdown and frame responsiveness under contention. Document synchronous tooling and explicit blocking compatibility boundaries.
+- [ ] Run an integrated audit with thread attribution for startup, scene and cache reads, saves and slot deletion. Prove workers are reused in steady state.
 
 ### save-slots: Delete local save slots safely with recovery copies
 
@@ -844,6 +849,7 @@ Acceptance:
 Acceptance:
 - [ ] Stream file ranges on pooled workers. Adapt in-flight bytes to measured completed throughput times latency within a hard global cap shared by reads, staging and readback.
 - [ ] Exercise slow consumers, priority changes, cancellation, oversized assets, short reads and failed uploads. Hold credits until completion and prove bounded peak usage.
+- [ ] Select a direct provider only with verified backend support. Test simulated supported and unsupported providers. Report the actual path and never infer physical bypass from a GPU destination.
 
 ### vfx-budget: Batch compatible emitter work and budget overdraw by screen coverage
 

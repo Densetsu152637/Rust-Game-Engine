@@ -9,6 +9,11 @@
       "done": false,
       "origin": "gpu-meshes",
       "text": "Exercise range upload, pressure, eviction, restore, device loss and cancellation. Compare output and account separately for CPU deformation and collision inputs."
+    },
+    {
+      "done": false,
+      "origin": "gpu-meshes",
+      "text": "With default settings, test eviction to RAM and restoration without disk reads when capacity permits."
     }
   ],
   "aliases": [],

@@ -9,13 +9,20 @@
       "done": false,
       "origin": "runtime-io",
       "text": "Verify ordered atomic writes, cancellation, error propagation, shutdown and frame responsiveness under contention. Document synchronous tooling and explicit blocking compatibility boundaries."
+    },
+    {
+      "done": false,
+      "origin": "runtime-io",
+      "text": "Run an integrated audit with thread attribution for startup, scene and cache reads, saves and slot deletion. Prove workers are reused in steady state."
     }
   ],
   "aliases": [],
   "blockedReason": "",
   "depends": [
     "asset-audio",
-    "asset-runtime"
+    "asset-runtime",
+    "save-slots",
+    "world-cache"
   ],
   "group": "assets",
   "id": "runtime-io",

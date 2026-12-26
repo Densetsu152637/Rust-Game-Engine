@@ -9,6 +9,11 @@
       "done": false,
       "origin": "gpu-textures",
       "text": "Exercise a texture larger than the transfer window, recreation, stale completions and cache pressure. Verify pixels and single ownership after each transfer, including forced requests."
+    },
+    {
+      "done": false,
+      "origin": "gpu-textures",
+      "text": "With default settings, test eviction to RAM and restoration without disk reads when capacity permits."
     }
   ],
   "aliases": [],
