@@ -1,0 +1,35 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "tooling-io",
+      "text": "Move engine-owned compiler file operations, staging, archives, lightmap publication, screenshots and CLI disk access to persistent workers. Keep external process execution independent."
+    },
+    {
+      "done": false,
+      "origin": "tooling-io",
+      "text": "Test cold and warm paths, bounded batching, error propagation, ordered publication and rollback without nested worker deadlocks."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "asset-pack",
+    "io-workers"
+  ],
+  "group": "assets",
+  "id": "tooling-io",
+  "issues": [],
+  "kind": "pr",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "paths": [
+    "crates/engine-tooling/src"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "Pool compiler, packaging and lightmap file operations"
+}

@@ -13,11 +13,15 @@
 
 This amendment supersedes earlier opt-in defaults for streaming. Games request assets on demand. Keep explicit eager compatibility and full validation for authoring and packaging. No voxel format is assumed. Each asset node adds regression tests to the hosted workspace suite and documents its switches and limits.
 
-Use persistent bounded I/O workers for gameplay disk access, including reads before CPU affinity configuration. Respect the configured engine-cpu pools. Keep device submission, gameplay mutations and audio callbacks on their owners. Reserve urgent capacity for visible content, audio and forced loads. Apply backpressure before allocation and prevent starvation of background jobs.
+Use persistent bounded I/O workers for all engine disk reads and writes, including reads before CPU affinity configuration. Respect the configured engine-cpu pools. Keep device submission, gameplay mutations and audio callbacks on their owners. Reserve urgent capacity for visible content, audio and forced loads. Apply backpressure before allocation and prevent starvation of background jobs.
 
 A graphics payload has one steady-state owner. Transfer cooked ranges to GPU storage and release CPU copies, including snapshots. Demote to the RAM cache by asynchronous readback before retiring GPU storage by default when capacity permits or discard if caching was explicitly disabled. Restore from cache first. Discard on final release or cache exhaustion when a backing source exists. Keep gameplay data, music and other CPU consumers in RAM. Acoustic geometry can be a distinct graphics resource. Count metadata, source decoding, staging and queued allocations separately. Document any formats that require full decode.
 
 Prefer a verified direct storage path when available. The portable wgpu path stages bounded ranges. Size outstanding bytes using observed throughput and completion latency with a conservative start and a hard global cap. Never describe staging as physical RAM bypass. Report device and backend limitations, including shared memory. Verify pressure, priority, transfer failures, cancellation, generation changes and restoration against representative assets larger than the window.
+
+## Engine-wide file access
+
+The worker requirement covers every engine-owned filesystem operation in the runtime, editor, automation server, shipped templates and tools. Include bootstrap probes, metadata, directory traversal, imports, exports, packaging, diagnostic files and cleanup. A synchronous compatibility API can wait on the worker result. Frame and mixer callbacks must stay nonblocking. Keep nested operations on their existing worker when safe, with admission accounting and no pool self-wait. Retain ordered atomic publication and error semantics. Report the limits of attribution for external processes, build scripts, drivers and opaque SDK internals separately.
 
 ## Fixtures and decisions
 

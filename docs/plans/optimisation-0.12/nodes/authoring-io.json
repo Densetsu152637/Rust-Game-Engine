@@ -1,0 +1,35 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "authoring-io",
+      "text": "Run project document, graph, model import, generated content, editor settings and recent-file operations on persistent workers including directory and metadata access."
+    },
+    {
+      "done": false,
+      "origin": "authoring-io",
+      "text": "Verify thread attribution across repeated opens, imports and writes. Preserve transaction rollback, path restrictions and public errors."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "asset-pack",
+    "io-workers"
+  ],
+  "group": "assets",
+  "id": "authoring-io",
+  "issues": [],
+  "kind": "pr",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "paths": [
+    "crates/engine-editor/src"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "Pool editor, import and document I/O"
+}

@@ -1,0 +1,34 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "mcp-io",
+      "text": "Route server file tools, project discovery, asset, locale, tilemap and scene operations through persistent workers. Preserve path containment and request ordering."
+    },
+    {
+      "done": false,
+      "origin": "mcp-io",
+      "text": "Exercise worker reuse, missing files, cancellation or disconnection and atomic write failures without mutating protocol output."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "io-workers"
+  ],
+  "group": "assets",
+  "id": "mcp-io",
+  "issues": [],
+  "kind": "pr",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "paths": [
+    "crates/engine-mcp/src"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "Schedule MCP file operations on persistent workers"
+}

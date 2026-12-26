@@ -1,0 +1,34 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "platform-io",
+      "text": "Route engine-owned filesystem calls for platform and library discovery, online configuration, model loading, timing and log files to persistent workers. Keep thread-affine native APIs on their owners."
+    },
+    {
+      "done": false,
+      "origin": "platform-io",
+      "text": "Test thread attribution, bounded queues, flush on shutdown and failure propagation. Preserve optional feature builds and CPU-only fallback behavior."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "io-workers"
+  ],
+  "group": "assets",
+  "id": "platform-io",
+  "issues": [],
+  "kind": "pr",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "paths": [
+    "crates/engine-desktop/src"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "Pool platform probes, model reads and diagnostics writes"
+}

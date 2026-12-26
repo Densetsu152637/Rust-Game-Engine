@@ -1,0 +1,39 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "io-audit",
+      "text": "Audit all production crates and shipped templates for engine-controlled disk reads and writes, including metadata, directory operations, file handles and third-party file entry points. Migrate remaining direct calls."
+    },
+    {
+      "done": false,
+      "origin": "io-audit",
+      "text": "Add a hosted regression guard and a repeatable contention test. Exercise simultaneous background writes, forced reads and audio. Check worker identities, bounded memory, fairness and shutdown. Document external process and driver boundaries."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "asset-triggers",
+    "authoring-io",
+    "mcp-io",
+    "platform-io",
+    "runtime-io",
+    "tooling-io"
+  ],
+  "group": "assets",
+  "id": "io-audit",
+  "issues": [],
+  "kind": "pr",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "paths": [
+    "crates/engine-cpu/src"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "Enforce engine-wide pooled file access in CI"
+}

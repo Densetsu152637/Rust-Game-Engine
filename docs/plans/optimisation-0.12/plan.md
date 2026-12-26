@@ -5,11 +5,11 @@
 
 ## Overview
 
-Nodes: 37. Revision: 1.
+Nodes: 42. Revision: 1.
 
 | Status | Nodes |
 | ------ | ----- |
-| pending | 10 |
+| pending | 15 |
 | in progress | 2 |
 | in review | 25 |
 | blocked | 0 |
@@ -22,7 +22,7 @@ Open gates: none.
 
 | ID | Title | Kind | Size | Status | Depends on | Security | PRs |
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
-| acceptance | Publish scenario comparisons and a verified capability guide | pr | large | pending | acoustic-buffers, asset-release, asset-triggers, boss-lod, caustics, flow-fields, fluid-surface, gpu-skin, graph-authoring, instance-upload, interpolation, light-shafts, motion-history, player-controls, reflection-search, runtime-io, save-slots, shadow-culling, swarm-extraction, swarm-simulation, text-quality, texture-residency, timings, vfx-budget, vfx-resolution, world-render |  |  |
+| acceptance | Publish scenario comparisons and a verified capability guide | pr | large | pending | acoustic-buffers, asset-release, asset-triggers, boss-lod, caustics, flow-fields, fluid-surface, gpu-skin, graph-authoring, instance-upload, interpolation, io-audit, light-shafts, motion-history, player-controls, reflection-search, runtime-io, save-slots, shadow-culling, swarm-extraction, swarm-simulation, text-quality, texture-residency, timings, vfx-budget, vfx-resolution, world-render |  |  |
 | timings | Profile individual systems and callbacks and record replay costs | pr | few-medium | in review | none |  | Densetsu152637/Rust-Game-Engine#217 |
 
 ## swarms
@@ -99,10 +99,15 @@ Open gates: none.
 | asset-pack | Cook range-readable graphics payloads for streaming | pr | large | in progress | asset-release |  |  |
 | asset-runtime | Load runtime assets on demand with explicit residency destinations | pr | large | pending | io-workers |  |  |
 | asset-triggers | Force asset groups from gameplay and native events | pr | large | pending | asset-audio, gpu-meshes |  |  |
+| authoring-io | Pool editor, import and document I/O | pr | large | pending | asset-pack, io-workers |  |  |
 | gpu-meshes | Stream static geometry and demote GPU buffers into the RAM cache | pr | large | pending | gpu-textures, motion-history, world-render |  |  |
 | gpu-textures | Stream graphics textures into GPU storage and demote to RAM on eviction | pr | large | pending | asset-pack, asset-runtime, texture-residency, transfer-window |  |  |
+| io-audit | Enforce engine-wide pooled file access in CI | pr | large | pending | asset-triggers, authoring-io, mcp-io, platform-io, runtime-io, tooling-io |  |  |
 | io-workers | Schedule runtime disk work on persistent priority workers | pr | large | in progress | world-workers |  |  |
+| mcp-io | Schedule MCP file operations on persistent workers | pr | large | pending | io-workers |  |  |
+| platform-io | Pool platform probes, model reads and diagnostics writes | pr | large | pending | io-workers |  |  |
 | runtime-io | Move remaining gameplay disk access to persistent workers | pr | large | pending | asset-audio, asset-runtime, save-slots, world-cache |  |  |
+| tooling-io | Pool compiler, packaging and lightmap file operations | pr | large | pending | asset-pack, io-workers |  |  |
 | transfer-window | Bound asynchronous graphics transfers by measured bandwidth | pr | large | pending | io-workers |  |  |
 
 ## Dependency graph
@@ -116,101 +121,119 @@ graph TD
   n4["asset-release"]
   n5["asset-runtime"]
   n6["asset-triggers"]
-  n7["boss-lod"]
-  n8["caustics"]
-  n9["flow-fields"]
-  n10["fluid-surface"]
-  n11["gpu-meshes"]
-  n12["gpu-skin"]
-  n13["gpu-textures"]
-  n14["graph-authoring"]
-  n15["instance-upload"]
-  n16["interpolation"]
-  n17["io-workers"]
-  n18["light-shafts"]
-  n19["motion-history"]
-  n20["player-controls"]
-  n21["reflection-search"]
-  n22["runtime-io"]
-  n23["save-slots"]
-  n24["shadow-culling"]
-  n25["swarm-extraction"]
-  n26["swarm-simulation"]
-  n27["text-quality"]
-  n28["texture-residency"]
-  n29["timings"]
-  n30["transfer-window"]
-  n31["vfx-budget"]
-  n32["vfx-resolution"]
-  n33["world-cache"]
-  n34["world-lods"]
-  n35["world-render"]
-  n36["world-workers"]
+  n7["authoring-io"]
+  n8["boss-lod"]
+  n9["caustics"]
+  n10["flow-fields"]
+  n11["fluid-surface"]
+  n12["gpu-meshes"]
+  n13["gpu-skin"]
+  n14["gpu-textures"]
+  n15["graph-authoring"]
+  n16["instance-upload"]
+  n17["interpolation"]
+  n18["io-audit"]
+  n19["io-workers"]
+  n20["light-shafts"]
+  n21["mcp-io"]
+  n22["motion-history"]
+  n23["platform-io"]
+  n24["player-controls"]
+  n25["reflection-search"]
+  n26["runtime-io"]
+  n27["save-slots"]
+  n28["shadow-culling"]
+  n29["swarm-extraction"]
+  n30["swarm-simulation"]
+  n31["text-quality"]
+  n32["texture-residency"]
+  n33["timings"]
+  n34["tooling-io"]
+  n35["transfer-window"]
+  n36["vfx-budget"]
+  n37["vfx-resolution"]
+  n38["world-cache"]
+  n39["world-lods"]
+  n40["world-render"]
+  n41["world-workers"]
   n1 --> n0
   n4 --> n0
   n6 --> n0
-  n7 --> n0
   n8 --> n0
   n9 --> n0
   n10 --> n0
-  n12 --> n0
-  n14 --> n0
+  n11 --> n0
+  n13 --> n0
   n15 --> n0
   n16 --> n0
+  n17 --> n0
   n18 --> n0
-  n19 --> n0
   n20 --> n0
-  n21 --> n0
   n22 --> n0
-  n23 --> n0
   n24 --> n0
   n25 --> n0
   n26 --> n0
   n27 --> n0
   n28 --> n0
   n29 --> n0
+  n30 --> n0
   n31 --> n0
   n32 --> n0
-  n35 --> n0
-  n29 --> n1
-  n17 --> n2
+  n33 --> n0
+  n36 --> n0
+  n37 --> n0
+  n40 --> n0
+  n33 --> n1
+  n19 --> n2
   n4 --> n3
-  n17 --> n5
+  n19 --> n5
   n2 --> n6
-  n11 --> n6
-  n29 --> n7
-  n10 --> n8
-  n29 --> n9
-  n29 --> n10
-  n13 --> n11
-  n19 --> n11
-  n35 --> n11
-  n29 --> n12
-  n3 --> n13
-  n5 --> n13
-  n28 --> n13
-  n30 --> n13
-  n29 --> n15
-  n36 --> n17
-  n29 --> n18
-  n12 --> n19
-  n29 --> n21
-  n2 --> n22
-  n5 --> n22
-  n23 --> n22
-  n33 --> n22
-  n29 --> n24
-  n29 --> n25
-  n29 --> n26
-  n29 --> n28
-  n17 --> n30
-  n29 --> n31
-  n29 --> n32
-  n34 --> n33
-  n29 --> n34
-  n33 --> n35
-  n36 --> n35
-  n29 --> n36
+  n12 --> n6
+  n3 --> n7
+  n19 --> n7
+  n33 --> n8
+  n11 --> n9
+  n33 --> n10
+  n33 --> n11
+  n14 --> n12
+  n22 --> n12
+  n40 --> n12
+  n33 --> n13
+  n3 --> n14
+  n5 --> n14
+  n32 --> n14
+  n35 --> n14
+  n33 --> n16
+  n6 --> n18
+  n7 --> n18
+  n21 --> n18
+  n23 --> n18
+  n26 --> n18
+  n34 --> n18
+  n41 --> n19
+  n33 --> n20
+  n19 --> n21
+  n13 --> n22
+  n19 --> n23
+  n33 --> n25
+  n2 --> n26
+  n5 --> n26
+  n27 --> n26
+  n38 --> n26
+  n33 --> n28
+  n33 --> n29
+  n33 --> n30
+  n33 --> n32
+  n3 --> n34
+  n19 --> n34
+  n19 --> n35
+  n33 --> n36
+  n33 --> n37
+  n39 --> n38
+  n33 --> n39
+  n38 --> n40
+  n41 --> n40
+  n33 --> n41
 ```
 
 ## Nodes
@@ -222,7 +245,7 @@ graph TD
 - Size: large
 - Status: pending
 - Security: no
-- Depends on: `acoustic-buffers`, `asset-release`, `asset-triggers`, `boss-lod`, `caustics`, `flow-fields`, `fluid-surface`, `gpu-skin`, `graph-authoring`, `instance-upload`, `interpolation`, `light-shafts`, `motion-history`, `player-controls`, `reflection-search`, `runtime-io`, `save-slots`, `shadow-culling`, `swarm-extraction`, `swarm-simulation`, `text-quality`, `texture-residency`, `timings`, `vfx-budget`, `vfx-resolution`, `world-render`
+- Depends on: `acoustic-buffers`, `asset-release`, `asset-triggers`, `boss-lod`, `caustics`, `flow-fields`, `fluid-surface`, `gpu-skin`, `graph-authoring`, `instance-upload`, `interpolation`, `io-audit`, `light-shafts`, `motion-history`, `player-controls`, `reflection-search`, `runtime-io`, `save-slots`, `shadow-culling`, `swarm-extraction`, `swarm-simulation`, `text-quality`, `texture-residency`, `timings`, `vfx-budget`, `vfx-resolution`, `world-render`
 - Aliases: none
 - Repos: none
 - Paths: `README.md`, `crates/engine-core/src/profile.rs`, `docs`
@@ -359,6 +382,26 @@ Acceptance:
 Acceptance:
 - [ ] Expose request, readiness, failure, cancel and release for native calls and authored event bindings with validated IDs. Promote existing work, pin until the last requester releases and enforce limits.
 - [ ] Exercise encounter, doorway and cutscene requests across scenes and cells. GPU readiness requires completed upload. Verify duplicates, missing IDs, pressure and stale completions.
+
+### authoring-io: Pool editor, import and document I/O
+
+- Group: assets
+- Kind: pr
+- Size: large
+- Status: pending
+- Security: no
+- Depends on: `asset-pack`, `io-workers`
+- Aliases: none
+- Repos: none
+- Paths: `crates/engine-editor/src`
+- PRs: none
+- Issues: none
+
+> See release.md for the workload, comparison protocol and fallback requirements.
+
+Acceptance:
+- [ ] Run project document, graph, model import, generated content, editor settings and recent-file operations on persistent workers including directory and metadata access.
+- [ ] Verify thread attribution across repeated opens, imports and writes. Preserve transaction rollback, path restrictions and public errors.
 
 ### boss-lod: Select skinned level of detail per region of one logical actor
 
@@ -573,6 +616,26 @@ Acceptance:
 - [ ] A custom conveyor and a built-in mesh stay aligned across a 30 Hz simulation and 144 Hz presentation replay.
 - [ ] Expose previous state access and the same interpolation fraction. Teleport, pause, first frame and entity reuse never interpolate stale data.
 
+### io-audit: Enforce engine-wide pooled file access in CI
+
+- Group: assets
+- Kind: pr
+- Size: large
+- Status: pending
+- Security: no
+- Depends on: `asset-triggers`, `authoring-io`, `mcp-io`, `platform-io`, `runtime-io`, `tooling-io`
+- Aliases: none
+- Repos: none
+- Paths: `crates/engine-cpu/src`
+- PRs: none
+- Issues: none
+
+> See release.md for the workload, comparison protocol and fallback requirements.
+
+Acceptance:
+- [ ] Audit all production crates and shipped templates for engine-controlled disk reads and writes, including metadata, directory operations, file handles and third-party file entry points. Migrate remaining direct calls.
+- [ ] Add a hosted regression guard and a repeatable contention test. Exercise simultaneous background writes, forced reads and audio. Check worker identities, bounded memory, fairness and shutdown. Document external process and driver boundaries.
+
 ### io-workers: Schedule runtime disk work on persistent priority workers
 
 - Group: assets
@@ -615,6 +678,26 @@ Acceptance:
 - [ ] Exercise red and blue spotlights, a shadowed sun and moving occluders. Verify RGB separation, depth occlusion and history rejection after a cut.
 - [ ] Compare froxel resolutions and local-light budgets against the existing full grid. Report edge quality, ghosting and GPU costs.
 
+### mcp-io: Schedule MCP file operations on persistent workers
+
+- Group: assets
+- Kind: pr
+- Size: large
+- Status: pending
+- Security: no
+- Depends on: `io-workers`
+- Aliases: none
+- Repos: none
+- Paths: `crates/engine-mcp/src`
+- PRs: none
+- Issues: none
+
+> See release.md for the workload, comparison protocol and fallback requirements.
+
+Acceptance:
+- [ ] Route server file tools, project discovery, asset, locale, tilemap and scene operations through persistent workers. Preserve path containment and request ordering.
+- [ ] Exercise worker reuse, missing files, cancellation or disconnection and atomic write failures without mutating protocol output.
+
 ### motion-history: Track previous deformed positions for temporal effects
 
 - Group: boss
@@ -634,6 +717,26 @@ Acceptance:
 Acceptance:
 - [ ] Verify nonzero limb motion and stationary torso under a fixed camera on CPU and GPU paths. Expose prior displacement for custom vertices.
 - [ ] Invalidate history at cuts, topology or LOD changes and entity replacement. Compare reprojection errors with and without prior positions.
+
+### platform-io: Pool platform probes, model reads and diagnostics writes
+
+- Group: assets
+- Kind: pr
+- Size: large
+- Status: pending
+- Security: no
+- Depends on: `io-workers`
+- Aliases: none
+- Repos: none
+- Paths: `crates/engine-desktop/src`
+- PRs: none
+- Issues: none
+
+> See release.md for the workload, comparison protocol and fallback requirements.
+
+Acceptance:
+- [ ] Route engine-owned filesystem calls for platform and library discovery, online configuration, model loading, timing and log files to persistent workers. Keep thread-affine native APIs on their owners.
+- [ ] Test thread attribution, bounded queues, flush on shutdown and failure propagation. Preserve optional feature builds and CPU-only fallback behavior.
 
 ### player-controls: Allow controller choice and audio output switching
 
@@ -848,6 +951,26 @@ Acceptance:
 Acceptance:
 - [ ] Named callbacks appear under their stage and disabled collection adds no per-callback allocations.
 - [ ] A deterministic replay reports CPU and GPU times separately when available, frame percentiles, upload bytes, allocations and device information. Missing counters are explicitly unavailable.
+
+### tooling-io: Pool compiler, packaging and lightmap file operations
+
+- Group: assets
+- Kind: pr
+- Size: large
+- Status: pending
+- Security: no
+- Depends on: `asset-pack`, `io-workers`
+- Aliases: none
+- Repos: none
+- Paths: `crates/engine-tooling/src`
+- PRs: none
+- Issues: none
+
+> See release.md for the workload, comparison protocol and fallback requirements.
+
+Acceptance:
+- [ ] Move engine-owned compiler file operations, staging, archives, lightmap publication, screenshots and CLI disk access to persistent workers. Keep external process execution independent.
+- [ ] Test cold and warm paths, bounded batching, error propagation, ordered publication and rollback without nested worker deadlocks.
 
 ### transfer-window: Bound asynchronous graphics transfers by measured bandwidth
 

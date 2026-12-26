@@ -8,6 +8,7 @@ digraph plan {
   "asset-release" [label="asset-release\nin review"];
   "asset-runtime" [label="asset-runtime\npending"];
   "asset-triggers" [label="asset-triggers\npending"];
+  "authoring-io" [label="authoring-io\npending"];
   "boss-lod" [label="boss-lod\nin review"];
   "caustics" [label="caustics\nin review"];
   "flow-fields" [label="flow-fields\nin review"];
@@ -18,9 +19,12 @@ digraph plan {
   "graph-authoring" [label="graph-authoring\nin review"];
   "instance-upload" [label="instance-upload\nin review"];
   "interpolation" [label="interpolation\nin review"];
+  "io-audit" [label="io-audit\npending"];
   "io-workers" [label="io-workers\nin progress"];
   "light-shafts" [label="light-shafts\nin review"];
+  "mcp-io" [label="mcp-io\npending"];
   "motion-history" [label="motion-history\npending"];
+  "platform-io" [label="platform-io\npending"];
   "player-controls" [label="player-controls\nin review"];
   "reflection-search" [label="reflection-search\nin review"];
   "runtime-io" [label="runtime-io\npending"];
@@ -31,6 +35,7 @@ digraph plan {
   "text-quality" [label="text-quality\nin review"];
   "texture-residency" [label="texture-residency\nin review"];
   "timings" [label="timings\nin review"];
+  "tooling-io" [label="tooling-io\npending"];
   "transfer-window" [label="transfer-window\npending"];
   "vfx-budget" [label="vfx-budget\nin review"];
   "vfx-resolution" [label="vfx-resolution\nin review"];
@@ -49,6 +54,7 @@ digraph plan {
   "graph-authoring" -> "acceptance";
   "instance-upload" -> "acceptance";
   "interpolation" -> "acceptance";
+  "io-audit" -> "acceptance";
   "light-shafts" -> "acceptance";
   "motion-history" -> "acceptance";
   "player-controls" -> "acceptance";
@@ -70,6 +76,8 @@ digraph plan {
   "io-workers" -> "asset-runtime";
   "asset-audio" -> "asset-triggers";
   "gpu-meshes" -> "asset-triggers";
+  "asset-pack" -> "authoring-io";
+  "io-workers" -> "authoring-io";
   "timings" -> "boss-lod";
   "fluid-surface" -> "caustics";
   "timings" -> "flow-fields";
@@ -83,9 +91,17 @@ digraph plan {
   "texture-residency" -> "gpu-textures";
   "transfer-window" -> "gpu-textures";
   "timings" -> "instance-upload";
+  "asset-triggers" -> "io-audit";
+  "authoring-io" -> "io-audit";
+  "mcp-io" -> "io-audit";
+  "platform-io" -> "io-audit";
+  "runtime-io" -> "io-audit";
+  "tooling-io" -> "io-audit";
   "world-workers" -> "io-workers";
   "timings" -> "light-shafts";
+  "io-workers" -> "mcp-io";
   "gpu-skin" -> "motion-history";
+  "io-workers" -> "platform-io";
   "timings" -> "reflection-search";
   "asset-audio" -> "runtime-io";
   "asset-runtime" -> "runtime-io";
@@ -95,6 +111,8 @@ digraph plan {
   "timings" -> "swarm-extraction";
   "timings" -> "swarm-simulation";
   "timings" -> "texture-residency";
+  "asset-pack" -> "tooling-io";
+  "io-workers" -> "tooling-io";
   "io-workers" -> "transfer-window";
   "timings" -> "vfx-budget";
   "timings" -> "vfx-resolution";
