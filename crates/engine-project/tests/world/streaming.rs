@@ -747,6 +747,20 @@ fn level_fixture() -> tempfile::TempDir {
 }
 
 #[test]
+fn unavailable_first_level_falls_back_without_repeated_reads() {
+    let dir = level_fixture();
+    let mut runtime = start(&dir, [0.0; 3]);
+    move_scout(&mut runtime, [-2000.0, 0.0, 50.0]);
+    tick(&mut runtime);
+    let state = status(&runtime);
+    assert_eq!(state.proxies, 1);
+    assert_eq!(state.proxy_mesh_reads, 2);
+    tick(&mut runtime);
+    assert_eq!(status(&runtime).proxy_mesh_reads, 2);
+    assert!(runtime.entity("hlod:streaming:0_0_0@props").is_some());
+}
+
+#[test]
 fn proxy_flight_preserves_identity_coverage_and_layer() {
     let dir = level_fixture();
     let mut runtime = start(&dir, [0.0; 3]);

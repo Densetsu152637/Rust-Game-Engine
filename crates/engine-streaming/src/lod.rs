@@ -116,7 +116,8 @@ mod tests {
         let eye = |x| ProxyView::perspective([x, 0.0, 0.0], std::f64::consts::FRAC_PI_2);
         assert_eq!(select(&[eye(-150.0)], None), 2);
         assert_eq!(select(&[eye(-150.0), eye(-75.0)], None), 1);
-        assert_eq!(select(&[eye(-150.0), ProxyView::orthographic(90.0)], None), 0);
+        let ortho = ProxyView::orthographic(90.0);
+        assert_eq!(select(&[eye(-150.0), ortho], None), 0);
         assert_eq!(select(&[eye(-52.0)], Some(0)), 0);
         assert_eq!(select(&[eye(-48.0)], Some(1)), 1);
         assert_eq!(select(&[eye(-39.0)], Some(1)), 0);
