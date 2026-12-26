@@ -18,7 +18,7 @@
   "id": "timings",
   "issues": [],
   "kind": "pr",
-  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.\nMerged #217 into train/v0.12.0 at 401f572c. Checkboxes track release evidence separately.",
   "paths": [
     "crates/engine-core/src/profile.rs"
   ],

@@ -20,7 +20,7 @@
   "id": "swarm-extraction",
   "issues": [],
   "kind": "pr",
-  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.\nMerged #228 into train/v0.12.0 at 424ef278. Checkboxes track release evidence separately.",
   "paths": [
     "crates/engine-project/src/runtime/retained.rs"
   ],

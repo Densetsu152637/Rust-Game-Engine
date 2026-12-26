@@ -20,7 +20,7 @@
   "id": "world-workers",
   "issues": [],
   "kind": "pr",
-  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.\nMerged #238 into train/v0.12.0 at 8aaefc1d. Checkboxes track release evidence separately.",
   "paths": [
     "crates/engine-project-world/src/world/streaming/partition/load.rs"
   ],

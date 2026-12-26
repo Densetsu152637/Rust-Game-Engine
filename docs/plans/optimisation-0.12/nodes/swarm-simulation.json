@@ -20,7 +20,7 @@
   "id": "swarm-simulation",
   "issues": [],
   "kind": "pr",
-  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.\nMerged #226 into train/v0.12.0 at 1f434175. Checkboxes track release evidence separately.",
   "paths": [
     "crates/engine-core/src"
   ],

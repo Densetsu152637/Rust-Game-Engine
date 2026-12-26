@@ -20,7 +20,7 @@
   "id": "vfx-budget",
   "issues": [],
   "kind": "pr",
-  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.\nMerged #235 into train/v0.12.0 at 0032af8f. Checkboxes track release evidence separately.",
   "paths": [
     "crates/engine-render-pipeline/src/particles/gpu.rs"
   ],

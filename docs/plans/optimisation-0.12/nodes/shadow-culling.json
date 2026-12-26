@@ -20,7 +20,7 @@
   "id": "shadow-culling",
   "issues": [],
   "kind": "pr",
-  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.\nMerged #239 into train/v0.12.0 at 31b4a086. Checkboxes track release evidence separately.",
   "paths": [
     "crates/engine-render-pipeline/src/pipeline/view_stages.rs"
   ],

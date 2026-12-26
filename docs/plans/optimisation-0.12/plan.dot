@@ -4,12 +4,12 @@ digraph plan {
   "acceptance" [label="acceptance\npending"];
   "acoustic-buffers" [label="acoustic-buffers\nin review"];
   "asset-audio" [label="asset-audio\npending"];
-  "asset-pack" [label="asset-pack\npending"];
+  "asset-pack" [label="asset-pack\nin progress"];
   "asset-release" [label="asset-release\nin review"];
   "asset-runtime" [label="asset-runtime\npending"];
   "asset-triggers" [label="asset-triggers\npending"];
   "boss-lod" [label="boss-lod\nin review"];
-  "caustics" [label="caustics\npending"];
+  "caustics" [label="caustics\nin review"];
   "flow-fields" [label="flow-fields\nin review"];
   "fluid-surface" [label="fluid-surface\nin review"];
   "gpu-meshes" [label="gpu-meshes\npending"];
@@ -18,7 +18,7 @@ digraph plan {
   "graph-authoring" [label="graph-authoring\nin review"];
   "instance-upload" [label="instance-upload\nin review"];
   "interpolation" [label="interpolation\nin review"];
-  "io-workers" [label="io-workers\npending"];
+  "io-workers" [label="io-workers\nin progress"];
   "light-shafts" [label="light-shafts\nin review"];
   "motion-history" [label="motion-history\npending"];
   "player-controls" [label="player-controls\nin review"];

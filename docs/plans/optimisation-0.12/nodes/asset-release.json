@@ -18,7 +18,7 @@
   "id": "asset-release",
   "issues": [],
   "kind": "pr",
-  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.\nMerged #220 into train/v0.12.0 at 08683373. Checkboxes track release evidence separately.",
   "paths": [
     ".github/workflows/release.yml",
     "crates/engine-assets/src/import.rs",

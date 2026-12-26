@@ -18,7 +18,7 @@
   "id": "interpolation",
   "issues": [],
   "kind": "pr",
-  "notes": "See release.md for the workload, comparison protocol and fallback requirements.\nThe Windows GPU test at ea0bb906 reported a matching scene and custom conveyor fraction of 0.25. The adapter name was not logged.",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.\nThe Windows GPU test at ea0bb906 reported a matching scene and custom conveyor fraction of 0.25. The adapter name was not logged.\nMerged #223 into train/v0.12.0 at 95870057. Checkboxes track release evidence separately.",
   "paths": [
     "crates/engine-desktop/src/interpolation.rs",
     "crates/engine-render-pipeline/src/context.rs"

@@ -20,7 +20,7 @@
   "id": "fluid-surface",
   "issues": [],
   "kind": "pr",
-  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.\nMerged #231 into train/v0.12.0 at 0134cfce. Checkboxes track release evidence separately.",
   "paths": [
     "crates/engine-physics-render/src/fluid.rs"
   ],

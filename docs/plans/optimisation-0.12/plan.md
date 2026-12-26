@@ -9,9 +9,9 @@ Nodes: 37. Revision: 1.
 
 | Status | Nodes |
 | ------ | ----- |
-| pending | 13 |
-| in progress | 0 |
-| in review | 24 |
+| pending | 10 |
+| in progress | 2 |
+| in review | 25 |
 | blocked | 0 |
 | done | 0 |
 | owner-deferred | 0 |
@@ -55,7 +55,7 @@ Open gates: none.
 
 | ID | Title | Kind | Size | Status | Depends on | Security | PRs |
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
-| caustics | Project bounded refractive caustics onto lit receivers | pr | large | pending | fluid-surface |  |  |
+| caustics | Project bounded refractive caustics onto lit receivers | pr | large | in review | fluid-surface |  | Densetsu152637/Rust-Game-Engine#243 |
 | fluid-surface | Reconstruct visible fluid depth, thickness and normals | pr | large | in review | timings |  | Densetsu152637/Rust-Game-Engine#231 |
 | vfx-budget | Batch compatible emitter work and budget overdraw by screen coverage | pr | large | in review | timings |  | Densetsu152637/Rust-Game-Engine#235 |
 | vfx-resolution | Render soft effects at reduced resolution with depth-aware composition | pr | large | in review | timings |  | Densetsu152637/Rust-Game-Engine#240 |
@@ -96,12 +96,12 @@ Open gates: none.
 | ID | Title | Kind | Size | Status | Depends on | Security | PRs |
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
 | asset-audio | Stream audio into RAM by default through persistent workers | pr | large | pending | io-workers |  |  |
-| asset-pack | Cook range-readable graphics payloads for streaming | pr | large | pending | asset-release |  |  |
+| asset-pack | Cook range-readable graphics payloads for streaming | pr | large | in progress | asset-release |  |  |
 | asset-runtime | Load runtime assets on demand with explicit residency destinations | pr | large | pending | io-workers |  |  |
 | asset-triggers | Force asset groups from gameplay and native events | pr | large | pending | asset-audio, gpu-meshes |  |  |
 | gpu-meshes | Stream static geometry and demote GPU buffers into the RAM cache | pr | large | pending | gpu-textures, motion-history, world-render |  |  |
 | gpu-textures | Stream graphics textures into GPU storage and demote to RAM on eviction | pr | large | pending | asset-pack, asset-runtime, texture-residency, transfer-window |  |  |
-| io-workers | Schedule runtime disk work on persistent priority workers | pr | large | pending | world-workers |  |  |
+| io-workers | Schedule runtime disk work on persistent priority workers | pr | large | in progress | world-workers |  |  |
 | runtime-io | Move remaining gameplay disk access to persistent workers | pr | large | pending | asset-audio, asset-runtime, save-slots, world-cache |  |  |
 | transfer-window | Bound asynchronous graphics transfers by measured bandwidth | pr | large | pending | io-workers |  |  |
 
@@ -253,6 +253,7 @@ Acceptance:
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
+> Merged #236 into train/v0.12.0 at a7583c42. Checkboxes track release evidence separately.
 
 Acceptance:
 - [ ] Compare impulse histograms across changing ray counts and dense halls. Clear active ranges, isolate timed-out submissions and exercise CPU fallback.
@@ -283,7 +284,7 @@ Acceptance:
 - Group: assets
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: in progress
 - Security: no
 - Depends on: `asset-release`
 - Aliases: none
@@ -313,6 +314,7 @@ Acceptance:
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
+> Merged #220 into train/v0.12.0 at 08683373. Checkboxes track release evidence separately.
 
 Acceptance:
 - [ ] Import embedded and external JPEG textures under decoded size limits. Test corrupt inputs and retain existing PNG output.
@@ -373,6 +375,7 @@ Acceptance:
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
+> Merged #234 into train/v0.12.0 at ba54bde1. Checkboxes track release evidence separately.
 
 Acceptance:
 - [ ] An approach, orbit and retreat vary face, body and limb detail independently without cracks or visible oscillation. Missing levels retain a coarse fallback.
@@ -384,13 +387,13 @@ Acceptance:
 - Group: effects
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: in review
 - Security: no
 - Depends on: `fluid-surface`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-physics-render/src`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#243`
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
@@ -414,6 +417,7 @@ Acceptance:
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
+> Merged #225 into train/v0.12.0 at 876bdac8. Checkboxes track release evidence separately.
 
 Acceptance:
 - [ ] Compare reachable cells and costs to independent shortest paths after obstacle and weight edits. Handle unreachable cells, ties and multiple destinations.
@@ -434,6 +438,7 @@ Acceptance:
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
+> Merged #231 into train/v0.12.0 at 0134cfce. Checkboxes track release evidence separately.
 
 Acceptance:
 - [ ] Validate a moving pool, droplets, dry areas, depth discontinuities and an occluded surface. Expose targets only for requesting views.
@@ -517,6 +522,7 @@ Acceptance:
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
+> Merged #222 into train/v0.12.0 at 91f3b917. Checkboxes track release evidence separately.
 
 Acceptance:
 - [ ] Save a named graph, reopen it from the catalog and roll back failed registration without losing existing files.
@@ -538,6 +544,7 @@ Acceptance:
 
 > See release.md for the workload, comparison protocol and fallback requirements.
 > Windows RTX 5080 at b06a7bf4 passed both incremental GPU checks. Grouping reduced 10000 draws to 645 and 60000 to 3234 with exact pixel parity on the separated opaque fixture. Unchanged frames uploaded zero bytes.
+> Merged #233 into train/v0.12.0 at 7e4d0746. Checkboxes track release evidence separately.
 
 Acceptance:
 - [ ] Measure bytes uploaded and allocations for static, sparse and reordered instances. Fall back to full uploads after unstable ordering or heavy churn.
@@ -560,6 +567,7 @@ Acceptance:
 
 > See release.md for the workload, comparison protocol and fallback requirements.
 > The Windows GPU test at ea0bb906 reported a matching scene and custom conveyor fraction of 0.25. The adapter name was not logged.
+> Merged #223 into train/v0.12.0 at 95870057. Checkboxes track release evidence separately.
 
 Acceptance:
 - [ ] A custom conveyor and a built-in mesh stay aligned across a 30 Hz simulation and 144 Hz presentation replay.
@@ -570,7 +578,7 @@ Acceptance:
 - Group: assets
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: in progress
 - Security: no
 - Depends on: `world-workers`
 - Aliases: none
@@ -601,6 +609,7 @@ Acceptance:
 
 > See release.md for the workload, comparison protocol and fallback requirements.
 > At 5cf5a5b3, RTX 5080 driver 621.47 at 1080p completed 3600 measured frames across three variants. Keeping the original grid and limiting local lights to two changed end-to-end median ranges from 46.3784–48.4648 ms to 34.8450–35.9227 ms including readbacks. GPU ranges overlapped, camera-cut residual zero.
+> Merged #229 into train/v0.12.0 at a2a772fb. Checkboxes track release evidence separately.
 
 Acceptance:
 - [ ] Exercise red and blue spotlights, a shadowed sun and moving occluders. Verify RGB separation, depth occlusion and history rejection after a cut.
@@ -641,6 +650,7 @@ Acceptance:
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
+> Merged #219 into train/v0.12.0 at 0df834c0. Checkboxes track release evidence separately.
 
 Acceptance:
 - [ ] Select a connected controller, suppress held buttons through neutral and test hot unplug and reconnect.
@@ -661,6 +671,7 @@ Acceptance:
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
+> Merged #232 into train/v0.12.0 at 1e635411. Checkboxes track release evidence separately.
 
 Acceptance:
 - [ ] In a hall with a moving listener, compare strongest K paths, delays, gains and tie breaks against exhaustive sorting. Revalidate listener visibility each update.
@@ -703,6 +714,7 @@ Acceptance:
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
+> Merged #218 into train/v0.12.0 at a5140337. Checkboxes track release evidence separately.
 
 Acceptance:
 - [ ] Remove primary and recovery copies under the slot lock. Handle missing slots, invalid paths, concurrent access and interruption.
@@ -724,6 +736,7 @@ Acceptance:
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
+> Merged #239 into train/v0.12.0 at 31b4a086. Checkboxes track release evidence separately.
 
 Acceptance:
 - [ ] Compare images and caster counts in a static hall, then move a caster, change a light, repack the atlas and move the camera across cascades.
@@ -744,6 +757,7 @@ Acceptance:
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
+> Merged #228 into train/v0.12.0 at 424ef278. Checkboxes track release evidence separately.
 
 Acceptance:
 - [ ] Compare full and incremental extraction for 1% and 100% moving agents. Include reparenting, visibility, despawn and mesh changes.
@@ -764,6 +778,7 @@ Acceptance:
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
+> Merged #226 into train/v0.12.0 at 1f434175. Checkboxes track release evidence separately.
 
 Acceptance:
 - [ ] Run identical seeded 10k and 60k swarms with serial and batched processing. Compare authoritative state hashes every tick.
@@ -784,6 +799,7 @@ Acceptance:
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
+> Merged #224 into train/v0.12.0 at 86603da8. Checkboxes track release evidence separately.
 
 Acceptance:
 - [ ] Round-trip a partial selection with multibyte text through the accessibility adapter without resetting both endpoints.
@@ -805,6 +821,7 @@ Acceptance:
 
 > See release.md for the workload, comparison protocol and fallback requirements.
 > On Windows RTX 5080 Vulkan, f79c21c9 completed five runs of 224 frames per variant. Peak texture payload fell from 512 MiB to 64.5 MiB. Peak per-frame uploads fell from 512 MiB to 8 MiB. Median CPU ranges overlapped. Payload excludes driver overhead and staging.
+> Merged #230 into train/v0.12.0 at f523a246. Checkboxes track release evidence separately.
 
 Acceptance:
 - [ ] Budget texture residency and per-frame uploads. Retain a coarse mip while detail loads and evict only resources safe to release.
@@ -826,6 +843,7 @@ Acceptance:
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
+> Merged #217 into train/v0.12.0 at 401f572c. Checkboxes track release evidence separately.
 
 Acceptance:
 - [ ] Named callbacks appear under their stage and disabled collection adds no per-callback allocations.
@@ -867,6 +885,7 @@ Acceptance:
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
+> Merged #235 into train/v0.12.0 at 0032af8f. Checkboxes track release evidence separately.
 
 Acceptance:
 - [ ] Compare sparse, dense and multi-tick bursts using identical seeds. Preserve per-tick simulation, transparent ordering and depth rules.
@@ -927,6 +946,7 @@ Acceptance:
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
+> Merged #237 into train/v0.12.0 at d503e27f. Checkboxes track release evidence separately.
 
 Acceptance:
 - [ ] Accept existing single-proxy manifests and optional multi-level static mesh proxies. Select by projected error with hysteresis for multiple cameras.
@@ -967,6 +987,7 @@ Acceptance:
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
+> Merged #238 into train/v0.12.0 at 8aaefc1d. Checkboxes track release evidence separately.
 
 Acceptance:
 - [ ] Replace per-load thread creation with bounded cancellable jobs. Prioritize visible near cells and keep deterministic main-thread world mutations.
