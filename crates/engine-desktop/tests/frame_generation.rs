@@ -2,8 +2,8 @@
 //!
 //! `cargo test -p engine-desktop --test frame_generation -- --ignored` checks
 //! the native fallback on any adapter. With the `dlss` feature, the SDK at
-//! build time and `NGX_RUNTIME_DIR`/`NGX_LOG_DIR` naming a directory holding
-//! both `nvngx_dlss.dll` and `nvngx_dlssg.dll`, the NGX test renders a moving
+//! build time, `NGX_LOG_DIR` writable and both SR and FG runtimes in
+//! `NGX_RUNTIME_DIR` (see docs/dlss.md), the NGX test renders a moving
 //! engine scene and inspects the generated frames through the capture API.
 
 use engine_desktop::{GpuContext, GpuRenderer, OffscreenTarget, RenderLimits};
@@ -320,13 +320,20 @@ mod ngx {
         let target = OffscreenTarget::new(&gpu, WIDTH, HEIGHT)?;
         let mut renderer =
             GpuRenderer::with_upscaler_device(gpu, target.info, RenderLimits::default(), device)?;
+        check_motion(&mut renderer, &target)?;
+        check_combined(&mut renderer, &target)?;
+        check_resets(&mut renderer, &target)?;
+        check_revealed_panel(&mut renderer, &target)
+    }
+
+    fn check_motion(renderer: &mut GpuRenderer, target: &OffscreenTarget) -> anyhow::Result<()> {
         let native = UpscalerSettings::default();
 
         // 2x at native resolution: object motion, static camera.
         let frames: Vec<_> = (0..5)
             .map(|k| (k as f32 * STEP, 0.0, dlss_fg(2), native))
             .collect();
-        let pairs = run(&mut renderer, &target, &frames)?;
+        let pairs = run(renderer, target, &frames)?;
         let status = renderer.frame_generation_status().clone();
         eprintln!("FG 2x status: {status:?}");
         assert_eq!(
@@ -362,7 +369,7 @@ mod ngx {
         let frames: Vec<_> = (0..4)
             .map(|k| (4.0 * STEP, k as f32 * STEP, dlss_fg(2), native))
             .collect();
-        let pairs = run(&mut renderer, &target, &frames)?;
+        let pairs = run(renderer, target, &frames)?;
         let error = spacing_error(&pairs);
         eprintln!("2x camera pan spacing error {error:.2} px");
         assert!(pairs.iter().all(|p| p.generated.len() == 1));
@@ -374,7 +381,7 @@ mod ngx {
             let frames: Vec<_> = (0..4)
                 .map(|k| (k as f32 * 2.0 * STEP, 3.0 * STEP, dlss_fg(4), native))
                 .collect();
-            let pairs = run(&mut renderer, &target, &frames)?;
+            let pairs = run(renderer, target, &frames)?;
             let status = renderer.frame_generation_status().clone();
             eprintln!("FG 4x status: {status:?}");
             assert_eq!(status.multiplier, Some(4));
@@ -394,6 +401,10 @@ mod ngx {
             eprintln!("NGX reports MultiFrameCountMax {maximum}; 4x skipped");
         }
 
+        Ok(())
+    }
+
+    fn check_combined(renderer: &mut GpuRenderer, target: &OffscreenTarget) -> anyhow::Result<()> {
         // Super Resolution plus frame generation: jittered, upscaled scene.
         let sr = UpscalerSettings {
             mode: UpscalerMode::DlssSr,
@@ -402,7 +413,7 @@ mod ngx {
         let frames: Vec<_> = (0..6)
             .map(|k| (k as f32 * STEP, 0.0, dlss_fg(2), sr))
             .collect();
-        let pairs = run(&mut renderer, &target, &frames)?;
+        let pairs = run(renderer, target, &frames)?;
         let upscaler = renderer.upscaler_status().clone();
         eprintln!("SR+FG upscaler status: {upscaler:?}");
         assert_eq!(upscaler.state, UpscalerState::Active);
@@ -439,6 +450,58 @@ mod ngx {
         eprintln!("SR+FG generated vs native midpoint: mean |diff| {difference:.3}");
         assert!(difference < 1.5, "generated frame {difference}");
 
+        Ok(())
+    }
+
+    // A translucent blue pane over an opaque green panel. The moving red
+    // triangle is closer than both, so its trailing edge reveals the blend.
+    fn panel_scene(step: f32, generation: FrameGenerationSettings) -> SceneRenderFrame {
+        let mut frame = scene((step - 3.5) * STEP, 0.0, generation);
+        let panel = &mut frame.meshes[1];
+        panel.model = Mat4::from_translation(Vec3::new(0.0, 0.1, -0.8)).to_cols_array_2d();
+        panel.material.tint = [0.0, 1.0, 0.0, 1.0];
+        let mut pane = draw(
+            "pane",
+            panel.mesh.clone(),
+            Mat4::from_translation(Vec3::new(0.0, 0.1, -0.5)),
+            [0.0, 0.0, 1.0, 0.5],
+        );
+        pane.material.transparent = true;
+        frame.meshes.push(pane);
+        frame
+    }
+
+    fn check_revealed_panel(
+        renderer: &mut GpuRenderer,
+        target: &OffscreenTarget,
+    ) -> anyhow::Result<()> {
+        for step in 0..=3 {
+            renderer.render_scene(&panel_scene(step as f32, dlss_fg(2)), &target.view, None)?;
+        }
+        let previous = renderer.capture_generated()?.pop().expect("previous real");
+        assert!(!previous.generated);
+        renderer.render_scene(&panel_scene(4.0, dlss_fg(2)), &target.view, None)?;
+        let captured = renderer.capture_generated()?;
+        let [generated, current] = captured.as_slice() else {
+            panic!("expected one generated and one real frame");
+        };
+        assert!(generated.generated && !current.generated);
+        renderer.render_scene(
+            &panel_scene(3.5, FrameGenerationSettings::default()),
+            &target.view,
+            None,
+        )?;
+        let reference = target.read_rgba(&renderer.gpu)?;
+        compare_panel(
+            &reference,
+            &previous.rgba8,
+            &generated.rgba8,
+            &current.rgba8,
+        )?;
+        Ok(())
+    }
+
+    fn check_resets(renderer: &mut GpuRenderer, target: &OffscreenTarget) -> anyhow::Result<()> {
         // An explicit cut and a pause without game frames both reset.
         let resets = renderer.frame_generation_status().history_resets;
         renderer.reset_temporal_history();
@@ -472,4 +535,76 @@ mod ngx {
         assert!(renderer.capture_generated()?.is_empty());
         Ok(())
     }
+}
+
+fn compare_panel(
+    reference: &[u8],
+    previous: &[u8],
+    generated: &[u8],
+    current: &[u8],
+) -> anyhow::Result<()> {
+    let blend = |p: &[u8]| p[0] < 40 && p[1] > 100 && p[2] > 100;
+    let red = |p: &[u8]| p[0] > 200 && p[1] < 80 && p[2] < 80;
+    let mut regions = [
+        ("disocclusion", 100, 50.0, 0usize, 0.0),
+        ("remaining foreground", 100, 50.0, 0, 0.0),
+        ("transparency", 1000, 5.0, 0, 0.0),
+    ];
+    for (i, native) in reference.as_chunks::<4>().0.iter().enumerate() {
+        let rgb = 4 * i..4 * i + 3;
+        let before = &previous[rgb.clone()];
+        if !blend(&current[rgb.clone()]) {
+            continue;
+        }
+        let region = if red(before) && blend(native) {
+            &mut regions[0]
+        } else if red(before) && red(native) {
+            &mut regions[1]
+        } else if blend(before) && blend(native) {
+            &mut regions[2]
+        } else {
+            continue;
+        };
+        let (_, _, _, count, sum) = region;
+        *count += 1;
+        *sum += generated[rgb]
+            .iter()
+            .zip(native)
+            .map(|(a, b)| f64::from(a.abs_diff(*b)))
+            .sum::<f64>()
+            / 3.0;
+    }
+    for (region, minimum, limit, count, sum) in regions {
+        anyhow::ensure!(count >= minimum, "{region} mask too small: {count}");
+        let mae = sum / count as f64;
+        eprintln!("FG {region}: {count} pixels, RGB MAE {mae:.3}");
+        anyhow::ensure!(mae < limit, "{region} RGB MAE {mae} exceeds {limit}");
+    }
+    Ok(())
+}
+
+#[test]
+fn panel_comparison_rejects_either_endpoint_as_midpoint() {
+    let frame = |red_pixels: usize| {
+        let mut bytes = [255, 0, 0, 255].repeat(red_pixels);
+        bytes.extend([0, 180, 180, 255].repeat(1200 - red_pixels));
+        bytes
+    };
+    let previous = frame(200);
+    let midpoint = frame(100);
+    let current = frame(0);
+    let check = |pixels: &[u8]| compare_panel(&midpoint, &previous, pixels, &current);
+    check(&midpoint).unwrap();
+    assert!(
+        check(&previous)
+            .unwrap_err()
+            .to_string()
+            .contains("disocclusion RGB MAE")
+    );
+    assert!(
+        check(&current)
+            .unwrap_err()
+            .to_string()
+            .contains("remaining foreground RGB MAE")
+    );
 }

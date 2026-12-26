@@ -1,10 +1,11 @@
 //! Generator creation: runtime, extension and capability checks.
 use super::target::{create_flag_buffers, create_targets};
 use super::{
-    Bridge, Caps, FG_RUNTIME, FrameGenerator, Wide, check, engine_ngx_api_version,
-    engine_ngx_create_fg, engine_ngx_create_fg_feature, engine_ngx_fg_missing_extension,
-    engine_ngx_fg_multi_frame_max,
+    Bridge, Caps, FrameGenerator, Wide, check, engine_ngx_api_version, engine_ngx_create_fg,
+    engine_ngx_create_fg_feature, engine_ngx_fg_missing_extension, engine_ngx_fg_multi_frame_max,
 };
+use crate::framegen::runtime::FG_RUNTIME;
+pub(crate) use crate::framegen::runtime::validate_runtime;
 use crate::{
     ColorFormat, Context, Error, FrameGenerationOptions, FrameGenerationStatus, Result,
     SessionOptions,
@@ -188,29 +189,6 @@ fn create_bridge(
             .ok_or_else(|| Error::Unavailable("NGX returned a null FG bridge".into()))?,
     );
     Ok((bridge, caps))
-}
-pub(crate) fn validate_runtime(directory: &std::path::Path) -> Result<()> {
-    if !cfg!(windows) {
-        return Ok(());
-    }
-    let path = directory.join(FG_RUNTIME);
-    let mut magic = [0u8; 2];
-    use std::io::Read;
-    std::fs::File::open(&path)
-        .and_then(|mut file| file.read_exact(&mut magic))
-        .map_err(|e| {
-            Error::Unavailable(format!(
-                "official DLSS Frame Generation runtime missing or unreadable: {} ({e})",
-                path.display()
-            ))
-        })?;
-    if magic != *b"MZ" {
-        return Err(Error::InvalidInput(format!(
-            "{} is not a native Windows library",
-            path.display()
-        )));
-    }
-    Ok(())
 }
 /// Fail with the missing extension's name when the context device lacks a
 /// Vulkan instance/device extension NGX requires for frame generation.
