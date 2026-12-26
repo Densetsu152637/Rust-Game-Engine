@@ -1,0 +1,35 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "instance-upload",
+      "text": "Measure bytes uploaded and allocations for static, sparse and reordered instances. Fall back to full uploads after unstable ordering or heavy churn."
+    },
+    {
+      "done": false,
+      "origin": "instance-upload",
+      "text": "Exercise two views and frames in flight with Hi-Z on and off. Preserve transparent order and opaque visibility without overwriting live buffers."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "timings"
+  ],
+  "group": "swarms",
+  "id": "instance-upload",
+  "issues": [],
+  "kind": "pr",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "paths": [
+    "crates/engine-render-pipeline/src/builtin/mesh",
+    "crates/engine-render-pipeline/src/visibility"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "few-medium",
+  "status": "pending",
+  "title": "Upload dirty instance ranges and reuse visibility scratch buffers"
+}

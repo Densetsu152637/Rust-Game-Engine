@@ -1,0 +1,33 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "interpolation",
+      "text": "A custom conveyor and a built-in mesh stay aligned across a 30 Hz simulation and 144 Hz presentation replay."
+    },
+    {
+      "done": false,
+      "origin": "interpolation",
+      "text": "Expose previous state access and the same interpolation fraction. Teleport, pause, first frame and entity reuse never interpolate stale data."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [],
+  "group": "swarms",
+  "id": "interpolation",
+  "issues": [],
+  "kind": "pr",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "paths": [
+    "crates/engine-desktop/src/interpolation.rs",
+    "crates/engine-render-pipeline/src/context.rs"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "few-medium",
+  "status": "pending",
+  "title": "Expose presentation interpolation to custom rendering features"
+}

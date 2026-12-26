@@ -1,0 +1,48 @@
+{
+  "gates": [],
+  "groups": [
+    {
+      "id": "measurement",
+      "title": "measurement"
+    },
+    {
+      "id": "swarms",
+      "title": "swarms"
+    },
+    {
+      "id": "boss",
+      "title": "boss"
+    },
+    {
+      "id": "lighting",
+      "title": "lighting"
+    },
+    {
+      "id": "effects",
+      "title": "effects"
+    },
+    {
+      "id": "acoustics",
+      "title": "acoustics"
+    },
+    {
+      "id": "player",
+      "title": "player"
+    },
+    {
+      "id": "tooling",
+      "title": "tooling"
+    }
+  ],
+  "moves": [],
+  "revisions": [
+    {
+      "date": "2026-12-26",
+      "note": "plan created",
+      "op": "init",
+      "rev": 1
+    }
+  ],
+  "schema": 1,
+  "title": "Engine v0.12.0 optimisation release"
+}

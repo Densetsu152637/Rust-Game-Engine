@@ -1,0 +1,29 @@
+# Engine v0.12.0 optimisation release
+
+[Dependency graph and acceptance checks](plan.md)
+
+## Release goals
+
+- Ship the six workloads below as optional, independently selectable features on train/v0.12.0 after v0.11.0. Existing scenes load with their previous defaults. Report unsupported capabilities and keep a tested fallback for each accelerated path.
+- Deliver the fourteen recommendations from the initial review, including controller selection, output selection, safe slot deletion, accessible selection, translation checks, graph creation and diagnostics, JPEG import, macOS bundle identifiers, interpolation, profiling, flow fields, motion history and shadow optimisation.
+- Make every performance claim reproducible. Report a win only where repeated measurements separate it from variation. Keep a slower or inconclusive experiment out of automatic selection. Publish limitations and the actual conditions tested.
+- Keep gameplay state independent of visual detail and preserve hard resource limits. Every change includes an automated correctness regression. The final comparison covers individual workloads and their interaction.
+
+## Fixtures and decisions
+
+Use deterministic procedural fixtures with committed generators, seeds and compact smoke variants. Avoid committing large generated assets. Support CPU-only correctness checks on hosted CI and label unavailable GPU measurements. Profile release builds on the same device, driver, build configuration, output resolution, camera path and seed. Warm up once, then alternate baseline and candidate over at least five runs per variant. Record per-run median, p95 and p99 frame time, peak resident memory and GPU memory where available. Report sample count and run ranges. Separate simulation, extraction, encoding, GPU and audio costs. Validate images or state against the reference before comparing costs. Report allocation and work counts as well as time.
+
+| Workload | Fixture and switch | Correctness boundary |
+| --- | --- | --- |
+| Swarms | Seed 10,000 and 60,000 agents. Vary moving fraction, visibility and material reuse. Toggle chunk scheduling, shared fields, incremental extraction and upload independently. | State hashes match each tick. Check reordering, transparent order, topology changes and occlusion. |
+| One giant boss | Generate a jointed, textured creature with shared edge rings, several detail levels per region and detailed face markings. Approach, circle and retreat. Vary residency budget and pose rate. | One actor owns collision and gameplay. Compare seams, silhouettes, pose, previous positions, texture sharpness and transition spikes. |
+| Effects | Combine bursts of smoke, sparks and an attack warning. Sweep coverage, active fraction, emitter count and simulation ticks per frame. | Preserve important cues and full-resolution depth edges. Compare identical simulation seeds and measure overdraw. |
+| Fluid caustics | Generate a pool with a tiled bottom, an occluder, flat water and moving waves. Compare full resolution, reduced resolution, projected fallback and off. | Refraction conserves bounded brightness. Dry and shadowed receivers stay unlit. Do not change physics. |
+| Coloured shafts | Cross red and blue lights in dusty air with moving shutters and camera cuts. Sweep froxel density and local light budget. | Preserve separate colours and visibility. Compare against the full grid, including ghosting and edge stability. |
+| Hall acoustics | Generate a hall with pillars, reflective panels, absorbers, moving sources, a moving listener and an opening door. Sweep ray count, path order and source count. | Preserve validated path order, delays and gains. Compare impulse histograms with fixed seeds. Check invalidation and audio deadlines. |
+
+## Integration
+
+The graph uses one PR per node. The node ID identifies the branch suffix, test scope and changelog fragment. Each node has a dedicated implementer and independent critic. Root accepts and merges verified heads into the one release train. Paths identify primary ownership and allow necessary adjacent tests and documentation. Coordinate overlapping files before editing. The measurement node provides shared replay records and counters. Each workload owns its own fixture. The final node integrates them and updates the capability guide.
+
+Keep the existing Linux Vulkan, DLSS 5, Reflex, signing and owner-only hardware limitations visible in the [engine roadmap](../engine-roadmap/plan.md). No part of this release requires a renderer fork or private SDK distribution.

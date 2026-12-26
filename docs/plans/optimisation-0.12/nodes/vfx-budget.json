@@ -1,0 +1,34 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "vfx-budget",
+      "text": "Compare sparse, dense and multi-tick bursts using identical seeds. Preserve per-tick simulation, transparent ordering and depth rules."
+    },
+    {
+      "done": false,
+      "origin": "vfx-budget",
+      "text": "Measure dispatches, submissions, pixel cost and p95 time. Cap cosmetic emitters by importance without dropping gameplay cues."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "timings"
+  ],
+  "group": "effects",
+  "id": "vfx-budget",
+  "issues": [],
+  "kind": "pr",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "paths": [
+    "crates/engine-render-pipeline/src/particles/gpu.rs"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "Batch compatible emitter work and budget overdraw by screen coverage"
+}

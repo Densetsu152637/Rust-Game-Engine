@@ -1,0 +1,34 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "swarm-simulation",
+      "text": "Run identical seeded 10k and 60k swarms with serial and batched processing. Compare authoritative state hashes every tick."
+    },
+    {
+      "done": false,
+      "origin": "swarm-simulation",
+      "text": "Measure scheduling and simulation costs separately. Preserve deterministic ordering for dependent work and fall back for conflicting access."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "timings"
+  ],
+  "group": "swarms",
+  "id": "swarm-simulation",
+  "issues": [],
+  "kind": "pr",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "paths": [
+    "crates/engine-core/src"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "Process homogeneous agents in chunks with bounded scheduling overhead"
+}

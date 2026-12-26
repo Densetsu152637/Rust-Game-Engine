@@ -1,0 +1,58 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "acceptance",
+      "text": "Publish reproducible comparison tables, support limits and documented quality presets for all six workloads. Preserve old project defaults and report unsupported modes."
+    },
+    {
+      "done": false,
+      "origin": "acceptance",
+      "text": "Exercise a combined boss, swarm, particles, fluid, lighting and hall replay. Verify toggles, bounded resources and no stale histories. Reconcile README and rendering feature claims with tests."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "acoustic-buffers",
+    "asset-release",
+    "boss-lod",
+    "caustics",
+    "flow-fields",
+    "fluid-surface",
+    "gpu-skin",
+    "graph-authoring",
+    "instance-upload",
+    "interpolation",
+    "light-shafts",
+    "motion-history",
+    "player-controls",
+    "reflection-search",
+    "save-slots",
+    "shadow-culling",
+    "swarm-extraction",
+    "swarm-simulation",
+    "text-quality",
+    "texture-residency",
+    "timings",
+    "vfx-budget",
+    "vfx-resolution"
+  ],
+  "group": "measurement",
+  "id": "acceptance",
+  "issues": [],
+  "kind": "pr",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "paths": [
+    "README.md",
+    "crates/engine-core/src/profile.rs",
+    "docs"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "Publish scenario comparisons and a verified capability guide"
+}
