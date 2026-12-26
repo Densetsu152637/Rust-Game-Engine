@@ -142,7 +142,7 @@ The workspace keeps Cargo's release defaults (`lto = false`, 16 codegen units an
 `panic = "unwind"`). The [EngineApp lifecycle test](../crates/engine-core/tests/lifecycle.rs)
 requires a panicking system to unwind to its caller. Aborting would bypass that recovery.
 
-The [comparison job](https://github.com/Densetsu152637/Rust-Game-Engine/actions/runs/51894836148/job/160444465469)
+The [comparison job](https://github.com/Densetsu152637/Farwake-Engine/actions/runs/51894836148/job/160444465469)
 for `938839d2` ran on one Ubuntu 24.04 runner with an AMD EPYC 9V74 and rustc 1.99.1
 (x86-64-v3). The [workflow](../.github/workflows/extraction-profile.yml) runs manually
 or on train pull requests changing the workflow, [script](../scripts/ci/extraction-profile.sh)
@@ -247,11 +247,11 @@ audio, visual quality, physical gamepad and window interaction remain manual che
 Windows compilation and real 3D readback tests have been exercised locally using
 an NVIDIA GeForce RTX 5080 through Vulkan. That evidence covers the tested GPU
 path, not all drivers/backends or portable-editor physical interaction. The baseline
-[CI run for `dbfef40`](https://github.com/Densetsu152637/Rust-Game-Engine/actions/runs/40060400676)
+[CI run for `dbfef40`](https://github.com/Densetsu152637/Farwake-Engine/actions/runs/40060400676)
 passed Linux workspace tests. macOS compiled but failed 125 persistence tests
 because its system `/var` alias was rejected. The fix resolves only verified
 macOS system aliases and has explicit save/settings regression coverage; main
-[CI run 42558066575](https://github.com/Densetsu152637/Rust-Game-Engine/actions/runs/42558066575)
+[CI run 42558066575](https://github.com/Densetsu152637/Farwake-Engine/actions/runs/42558066575)
 (`69903367912e`) passed the Linux and macOS workspace tests. Interactive Linux/macOS
 runs remain unverified here. Record the revision,
 device/backend, command and result for new platform checks rather than treating

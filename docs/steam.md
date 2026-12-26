@@ -119,7 +119,7 @@ the facade's `steam` feature, which a game forwards as its own opt-in:
 [features]
 steam = ["engine/steam"]
 [dependencies]
-engine = { git = "...", tag = "v0.1.0" }
+engine = { git = "...", tag = "v0.12.0-experimental.1" }
 ```
 
 `cargo build --features steam` then links `steamworks` (`engine::steam::STEAM_COMPILED`

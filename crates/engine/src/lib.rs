@@ -4,7 +4,7 @@
 //!
 //! ```toml
 //! [dependencies]
-//! engine = { git = "https://github.com/Densetsu152637/Rust-Game-Engine.git", tag = "v0.1.0" }
+//! engine = { git = "https://github.com/Densetsu152637/Farwake-Engine.git", tag = "v0.12.0-experimental.1" }
 //! ```
 //!
 //! This crate contains no engine behaviour. It re-exports the public API of the

@@ -330,18 +330,18 @@ mod tests {
 
     #[test]
     fn git_urls_compare_across_spellings() {
-        let canonical = "github.com/densetsu152637/rust-game-engine";
+        let canonical = "github.com/densetsu152637/farwake-engine";
         for spelling in [
-            "https://github.com/Densetsu152637/Rust-Game-Engine.git",
-            "https://github.com/Densetsu152637/Rust-Game-Engine",
-            "git@github.com:Densetsu152637/Rust-Game-Engine.git",
-            "ssh://git@github.com/Densetsu152637/Rust-Game-Engine.git/",
-            "git+https://github.com/densetsu152637/rust-game-engine.git",
+            "https://github.com/Densetsu152637/Farwake-Engine.git",
+            "https://github.com/Densetsu152637/Farwake-Engine",
+            "git@github.com:Densetsu152637/Farwake-Engine.git",
+            "ssh://git@github.com/Densetsu152637/Farwake-Engine.git/",
+            "git+https://github.com/densetsu152637/farwake-engine.git",
         ] {
             assert_eq!(normalize_git_url(spelling), canonical, "{spelling}");
         }
         assert_ne!(
-            normalize_git_url("https://github.com/other/Rust-Game-Engine.git"),
+            normalize_git_url("https://github.com/other/Farwake-Engine.git"),
             canonical
         );
     }

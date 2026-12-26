@@ -132,7 +132,7 @@ Acceptance:
 - Depends on: none
 - Aliases: none
 - Repos: none
-- Paths: `crates/engine-render-wgpu/examples/farwake`
+- Paths: `loading-screen`
 - PRs: none
 - Issues: none
 

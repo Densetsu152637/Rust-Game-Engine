@@ -485,7 +485,7 @@ fn initialize_reports_the_legacy_version_name_and_capabilities() {
     );
     assert_eq!(
         response["result"]["serverInfo"],
-        json!({"name":"cpp-game-engine","version":"0.1.0"})
+        json!({"name":"cpp-game-engine","version":env!("CARGO_PKG_VERSION")})
     );
     assert_eq!(response["result"]["capabilities"], capabilities());
     assert!(
@@ -742,7 +742,7 @@ fn server_discover_lists_the_single_supported_version() {
     assert_eq!(result["resultType"], "complete");
     assert_eq!(
         result["_meta"]["io.modelcontextprotocol/serverInfo"],
-        json!({"name":"cpp-game-engine","version":"0.1.0"})
+        json!({"name":"cpp-game-engine","version":env!("CARGO_PKG_VERSION")})
     );
 }
 

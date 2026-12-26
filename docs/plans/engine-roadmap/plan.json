@@ -123,6 +123,10 @@
     }
   ],
   "moves": [],
+  "repoAliases": {
+    "Densetsu152637/Farwake-Engine": "Densetsu152637/Farwake-Engine",
+    "Densetsu152637/Rust-Game-Engine": "Densetsu152637/Farwake-Engine"
+  },
   "revisions": [
     {
       "date": "2026-12-21",

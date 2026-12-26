@@ -1,4 +1,8 @@
-# Rust Game Engine
+# Farwake Engine
+
+**Experimental** · [Build a game](docs/using-the-engine.md) · [Changes in v0.12](CHANGELOG-0.12.md) · [Optional intro](loading-screen/README.md)
+
+This release is for evaluation. The GitHub release packages run First Project. Use the source or the pinned Cargo dependency to develop games. Public APIs and asset formats may change.
 
 A Rust game engine with 2D and 3D scene rendering, native game code, and shared
 human/agent authoring tools. Simulation runs on a standalone

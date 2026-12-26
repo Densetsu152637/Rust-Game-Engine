@@ -9,7 +9,7 @@ behaviour. No git submodule is needed.
 
 ```toml
 [dependencies]
-engine = { git = "https://github.com/Densetsu152637/Rust-Game-Engine.git", tag = "v0.1.0" }
+engine = { git = "https://github.com/Densetsu152637/Farwake-Engine.git", tag = "v0.12.0-experimental.1" }
 ```
 
 The first release tag is `v0.1.0`. Nothing is published on crates.io yet. Releases are git tags `vX.Y.Z` that match the
@@ -55,8 +55,8 @@ patch the git source to the local checkout in the **game's** workspace root
 `Cargo.toml`:
 
 ```toml
-[patch."https://github.com/Densetsu152637/Rust-Game-Engine.git"]
-engine = { path = "../Rust-Game-Engine/crates/engine" }
+[patch."https://github.com/Densetsu152637/Farwake-Engine.git"]
+engine = { path = "../Farwake Engine/crates/engine" }
 ```
 
 All engine crates then resolve from the checkout. Remove the patch, bump the tag, and

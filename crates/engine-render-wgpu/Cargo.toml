@@ -17,3 +17,7 @@ wgpu = { workspace = true, features = ["std", "parking_lot", "dx12", "metal", "v
 
 [lints]
 workspace = true
+
+[[example]]
+name = "farwake"
+path = "../../loading-screen/main.rs"

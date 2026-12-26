@@ -14,7 +14,7 @@ fn template_dir() -> PathBuf {
 fn the_template_pins_this_engine_version_by_git_tag() {
     let manifest = std::fs::read_to_string(template_dir().join("Cargo.toml")).unwrap();
     let expected = format!(
-        "engine = {{ git = \"https://github.com/Densetsu152637/Rust-Game-Engine.git\", tag = \"v{}\" }}",
+        "engine = {{ git = \"https://github.com/Densetsu152637/Farwake-Engine.git\", tag = \"v{}\" }}",
         env!("CARGO_PKG_VERSION")
     );
     assert!(

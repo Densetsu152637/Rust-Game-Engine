@@ -70,7 +70,7 @@ pub(crate) fn error_response(id: Value, code: i32, message: impl AsRef<str>) -> 
 }
 
 fn server_info() -> Value {
-    json!({"name": "cpp-game-engine", "version": "0.1.0"})
+    json!({"name": "cpp-game-engine", "version": env!("CARGO_PKG_VERSION")})
 }
 
 fn capabilities() -> Value {

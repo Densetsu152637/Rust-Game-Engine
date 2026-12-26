@@ -34,7 +34,7 @@ two rays in the shader, so only the output needs another buffer. It requires
 one hit and one miss on both drivers. The full test still runs on devices
 with at least seven buffers and reports unsupported below that threshold.
 
-In [the initial comparison at 7537922f](https://github.com/Densetsu152637/Rust-Game-Engine/actions/runs/51896012855/job/160448231035)
+In [the initial comparison at 7537922f](https://github.com/Densetsu152637/Farwake-Engine/actions/runs/51896012855/job/160448231035)
 both drivers passed five identical repeats per driver and the compute check.
 Lavapipe matched 512 hits and 2,661 misses. VROOOM failed pipeline creation
 at the seven-buffer limit. That run predates the direct visibility test.

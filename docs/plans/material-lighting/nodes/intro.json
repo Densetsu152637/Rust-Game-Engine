@@ -20,7 +20,7 @@
   "kind": "pr",
   "notes": "",
   "paths": [
-    "crates/engine-render-wgpu/examples/farwake"
+    "loading-screen"
   ],
   "prs": [],
   "repos": [],

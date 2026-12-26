@@ -58,7 +58,7 @@ compliance with a newer MCP specification.
   requests in a completed legacy session are ignored.
 
 Capabilities in both modes are tools and resources (no `listChanged`, no
-subscriptions). Name `cpp-game-engine`, version `0.1.0`. Valid notifications produce
+subscriptions). Name `cpp-game-engine`, version `0.12.0-experimental.1`. Valid notifications produce
 no response.
 
 ## Access levels and tools

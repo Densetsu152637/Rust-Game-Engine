@@ -7,14 +7,14 @@ The optional title sequence starts on black, opens on a still ocean, holds the t
 Run once from the engine checkout, with a trusted FFmpeg installation and a graphics adapter. The default export is a silent 1920 × 1080, 30 fps H.264 movie. The NVIDIA option uses NVENC. The portable path uses libx264.
 
 ```sh
-python scripts/farwake.py /path/to/game
-python scripts/farwake.py /path/to/game --size 3840x2160 --fps 120 --nvenc --replace
-python scripts/farwake.py /path/to/game --scene mountain --size 3440x1440 --replace
+python loading-screen/farwake.py /path/to/game
+python loading-screen/farwake.py /path/to/game --size 3840x2160 --fps 120 --nvenc --replace
+python loading-screen/farwake.py /path/to/game --scene mountain --size 3440x1440 --replace
 ```
 
 The output is `branding/farwake.mp4` under the game directory containing `project.json`. Normal project packaging copies that directory into each export. No render or encoder runs during packaging. An unbranded project incurs no video payload. Remove the file and any references to opt out. Do not put a private build input or custom shader in the project tree unless it should also ship.
 
-Playback is a game choice. Add this entry to the project's assets array and follow [video playback](video.md) to configure trusted decoder tools and a startup scene.
+Playback is a game choice. Add this entry to the project's assets array and follow [video playback](../docs/video.md) to configure trusted decoder tools and a startup scene.
 
 ```json
 {"id":"asset:farwake","kind":"video","path":"branding/farwake.mp4"}
@@ -24,7 +24,7 @@ Use `{"asset":"asset:farwake","stream":"intro","autoplay":true}` for the engine.
 
 ## Art direction
 
-The built-in scenes are `ocean` and `mountain`. Pass a trusted WGSL file to `--scene` for a custom game. Define `fn scenery(p: vec2f, t: f32) -> vec3f` returning display RGB in 0–1. Time is in seconds. Coordinates are in screen heights with positive Y up and the horizon at 53.5% from the top. Wider frames reveal more scenery at the sides. Keep the center clear for the lettering. See [the mountain example](../crates/engine-render-wgpu/examples/farwake/mountain.wgsl) and [shared helpers](../crates/engine-render-wgpu/examples/farwake/common.wgsl). The title pass owns the wordmark, fade and conversion to the sRGB target.
+The built-in scenes are `ocean` and `mountain`. Pass a trusted WGSL file to `--scene` for a custom game. Define `fn scenery(p: vec2f, t: f32) -> vec3f` returning display RGB in 0–1. Time is in seconds. Coordinates are in screen heights with positive Y up and the horizon at 53.5% from the top. Wider frames reveal more scenery at the sides. Keep the center clear for the lettering. See [the mountain example](mountain.wgsl) and [shared helpers](common.wgsl). The title pass owns the wordmark, fade and conversion to the sRGB target.
 
 Use `--size 2560x1080` or `--size 3440x1440` for exact ultrawide variants. The exporter enforces the engine video limits. For a still, run the example with arguments `930 1 ocean 3840 2160` and pipe stdout as one raw RGBA frame. The first two arguments are the starting frame and frame count.
 

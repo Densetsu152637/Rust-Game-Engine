@@ -13,3 +13,6 @@ target/
 
 # untracked Steam-variant project copies (scripts/package/prepare-steam-project.sh)
 **/.steam-*/
+
+# Locally rendered Farwake movies and previews
+/loading-screen/exports/
