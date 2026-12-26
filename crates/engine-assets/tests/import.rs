@@ -251,7 +251,7 @@ fn jpeg_sources_share_the_rgba_budget() {
         assert_eq!((image.width, image.height), (2, 1));
         assert_eq!(image.rgba8, scene.images[0].rgba8);
         assert_eq!(image.rgba8.len(), 8);
-        for pixel in image.rgba8.chunks_exact(4) {
+        for pixel in image.rgba8.as_chunks::<4>().0 {
             assert!(pixel[0] > 200 && pixel[1] < 50 && pixel[2] < 30);
             assert_eq!(pixel[3], 255);
         }
