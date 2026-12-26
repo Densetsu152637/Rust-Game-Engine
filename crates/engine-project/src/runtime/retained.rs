@@ -264,9 +264,7 @@ impl Record {
             return Ok(Update::Rebuild);
         }
         let changed = is_newer(tr, newer) || is_newer(parent, newer);
-        if rigid_updates
-            && let (Some(draw), Some(tr)) = (&mut self.draw, tr)
-        {
+        if rigid_updates && let (Some(draw), Some(tr)) = (&mut self.draw, tr) {
             // An ancestor can lose its Parent without leaving a change tick.
             let model = if parent.is_some() {
                 Mat4::from_cols_array_2d(&crate::world_transform(world, *entity)?.matrix)
