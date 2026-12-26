@@ -111,17 +111,23 @@ fn enumeration_and_reuse_respect_the_commit_even_before_cleanup() {
 }
 
 #[test]
-fn listing_many_clean_slots_needs_no_per_slot_lock_files() {
+fn listing_many_clean_slots_needs_no_extra_path_probes_or_locks() {
     let dir = tempfile::tempdir().unwrap();
     let store = open(&dir);
     let probe = store.slot_path("probe").unwrap();
     let saves = probe.parent().unwrap();
+    atomic::PATH_PROBES.set(0);
+    assert!(store.slots().unwrap().is_empty());
+    let baseline = atomic::PATH_PROBES.get();
+    assert!(baseline > 0);
     let names: Vec<_> = (0..512).map(|i| format!("slot-{i:03}")).collect();
     let snapshot = br#"{"schema":1,"content_version":1,"data":{}}"#;
     for name in names.iter().rev() {
         fs::write(saves.join(format!("{name}.json")), snapshot).unwrap();
     }
+    atomic::PATH_PROBES.set(0);
     assert_eq!(store.slots().unwrap(), names);
+    assert_eq!(atomic::PATH_PROBES.get(), baseline);
     assert_eq!(fs::read_dir(saves).unwrap().count(), names.len());
 }
 
@@ -207,6 +213,8 @@ fn linked_entries_never_authorize_deletion() {
             panic!("{error}");
         }
         let error = store.delete_slot("a").unwrap_err();
+        assert_eq!(error.diagnostics[0].code, "persistence.path.link");
+        let error = store.slots().unwrap_err();
         assert_eq!(error.diagnostics[0].code, "persistence.path.link");
         assert!(file.is_symlink());
         assert_eq!(copies(&other), before);

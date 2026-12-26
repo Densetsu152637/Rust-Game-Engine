@@ -31,7 +31,38 @@ pub(super) fn resolve_root(root: &Path) -> Result<PathBuf> {
     Ok(absolute)
 }
 
+#[cfg(test)]
+thread_local! {
+    pub(super) static PATH_PROBES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+fn link_error(path: &Path) -> Error {
+    Error::new(
+        "persistence.path.link",
+        "Persistence paths cannot be symbolic links or junctions",
+    )
+    .at(path, "")
+}
+
+// Use directory enumeration data without reopening each entry by name.
+pub(super) fn regular_entry(entry: &fs::DirEntry) -> Result<bool> {
+    let kind = entry.file_type()?;
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        if entry.metadata()?.file_attributes() & 0x400 != 0 {
+            return Err(link_error(&entry.path()));
+        }
+    }
+    if kind.is_symlink() {
+        return Err(link_error(&entry.path()));
+    }
+    Ok(kind.is_file())
+}
+
 pub(super) fn reject_link(path: &Path) -> Result<()> {
+    #[cfg(test)]
+    PATH_PROBES.set(PATH_PROBES.get() + 1);
     match fs::symlink_metadata(path) {
         Ok(meta) => {
             #[cfg(windows)]
@@ -42,11 +73,7 @@ pub(super) fn reject_link(path: &Path) -> Result<()> {
             #[cfg(not(windows))]
             let link = meta.file_type().is_symlink();
             if link {
-                return Err(Error::new(
-                    "persistence.path.link",
-                    "Persistence paths cannot be symbolic links or junctions",
-                )
-                .at(path, ""));
+                return Err(link_error(path));
             }
             Ok(())
         }

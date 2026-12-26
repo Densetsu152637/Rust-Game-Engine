@@ -163,8 +163,13 @@ impl PersistenceStore {
             }
             if extension.eq_ignore_ascii_case("json.deleting") {
                 marked.push(stem.to_owned());
-            } else if extension == "json" && Self::checked_path(dir, stem)?.try_exists()? {
+            } else if extension == "json" && atomic::regular_entry(&entry)? {
                 slots.insert(stem.to_owned());
+            } else if extension.eq_ignore_ascii_case("json.bak")
+                || extension.eq_ignore_ascii_case("json.lock")
+            {
+                // Reject linked companions even when their primary is ordinary.
+                atomic::regular_entry(&entry)?;
             }
         }
         // Mutating a directory while iterating can skip entries. Revalidate paths
@@ -313,9 +318,6 @@ impl PersistenceStore {
             reject_link(&directory)?;
             fs::create_dir_all(&directory)?;
         }
-        Self::checked_path(&directory, slot)
-    }
-    fn checked_path(directory: &Path, slot: &str) -> Result<PathBuf> {
         let path = directory.join(format!("{slot}.json"));
         reject_link(&path)?;
         reject_link(&path.with_extension("json.bak"))?;
