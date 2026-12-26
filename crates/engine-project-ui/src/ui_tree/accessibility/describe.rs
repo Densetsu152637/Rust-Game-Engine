@@ -58,6 +58,8 @@ impl Builder<'_> {
                 placeholder,
                 password,
                 multiline,
+                anchor,
+                caret,
                 ..
             } => {
                 out.role = if *password {
@@ -71,6 +73,7 @@ impl Builder<'_> {
                 // A password is never exposed.
                 if !password {
                     out.value = Some(AccessValue::Text(text.clone()));
+                    out.text_selection = Some((*anchor, *caret));
                 }
                 out.placeholder = tip_name(placeholder);
             }
@@ -114,6 +117,9 @@ impl Builder<'_> {
             UiWidget::Slider { .. } => out.actions.extend([Increment, Decrement, SetValue]),
             UiWidget::TextInput { .. } => {
                 out.actions.extend([SetValue, Click]);
+                if out.text_selection.is_some() {
+                    out.actions.insert(SetTextSelection);
+                }
             }
             UiWidget::Dropdown { .. } => {
                 out.actions.insert(Click);

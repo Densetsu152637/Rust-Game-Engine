@@ -15,6 +15,8 @@ pub enum AccessAction {
     Decrement,
     /// Set the numeric value of a slider or the text of a text input.
     SetValue,
+    /// Select a range in a non-password input.
+    SetTextSelection,
     /// Scroll the node into view.
     ScrollIntoView,
     /// Open it.

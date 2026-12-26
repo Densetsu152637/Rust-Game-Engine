@@ -21,6 +21,13 @@ pub enum UiAccessAction {
     SetNumeric(f64),
     /// Set its text.
     SetText(String),
+    /// Set anchor and caret independently in Unicode scalar values.
+    SetTextSelection {
+        /// Fixed end of the selection.
+        anchor: u32,
+        /// Moving end of the selection.
+        caret: u32,
+    },
     /// Open it.
     Expand,
     /// Close it.

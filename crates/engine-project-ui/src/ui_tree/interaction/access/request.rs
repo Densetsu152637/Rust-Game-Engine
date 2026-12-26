@@ -29,6 +29,12 @@ impl GameUi {
             return UiAccessStatus::Blocked;
         }
         let target = &frame.targets[t];
+        if let UiAccessAction::SetTextSelection { anchor, caret } = &request.action {
+            if id.part.is_some() || !target.focusable {
+                return UiAccessStatus::Unsupported;
+            }
+            return self.select_text(roots, target, *anchor, *caret);
+        }
         let widget = node(roots, target).widget.clone();
         if target.focusable
             && !matches!(
@@ -68,15 +74,10 @@ impl GameUi {
                 UiWidget::Slider { .. } => set_numeric(roots, target, *value, events),
                 _ => UiAccessStatus::Unsupported,
             },
-            (UiAccessAction::SetText(text), None) => match widget {
-                UiWidget::TextInput { .. } => {
-                    if self.preedit.as_ref().is_some_and(|(k, _)| *k == target.key) {
-                        self.preedit = None;
-                    }
-                    set_text(roots, target, text, events)
-                }
-                _ => UiAccessStatus::Unsupported,
-            },
+            (UiAccessAction::SetText(text), None) => {
+                self.cancel_preedit_for(target);
+                set_text(roots, target, text, events)
+            }
             (UiAccessAction::Expand, None) => match widget {
                 UiWidget::Dropdown {
                     selected, options, ..
@@ -96,6 +97,40 @@ impl GameUi {
                 _ => UiAccessStatus::Unsupported,
             },
             _ => UiAccessStatus::Unsupported,
+        }
+    }
+
+    fn select_text(
+        &mut self,
+        roots: &mut [(String, UiRoot)],
+        target: &Target,
+        start: u32,
+        end: u32,
+    ) -> UiAccessStatus {
+        let UiWidget::TextInput {
+            text,
+            password: false,
+            anchor,
+            caret,
+            ..
+        } = &mut node_mut(roots, target).widget
+        else {
+            return UiAccessStatus::Unsupported;
+        };
+        // Another queued edit may have shortened the value since the tree was sent.
+        if start.max(end) as usize > text.chars().count() {
+            return UiAccessStatus::Rejected;
+        }
+        *anchor = start;
+        *caret = end;
+        self.focus = Some(target.key.clone());
+        self.cancel_preedit_for(target);
+        UiAccessStatus::Applied
+    }
+
+    fn cancel_preedit_for(&mut self, target: &Target) {
+        if self.preedit.as_ref().is_some_and(|(k, _)| *k == target.key) {
+            self.preedit = None;
         }
     }
 

@@ -293,6 +293,8 @@ fn requests_round_trip_into_widget_events() {
     assert_eq!(events[0].action, "go");
 }
 
+mod selection;
+
 #[test]
 fn list_items_carry_their_position_and_the_container_the_set_size() {
     let nodes = vec![

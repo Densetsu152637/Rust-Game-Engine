@@ -35,7 +35,7 @@ The colour-vision filter is a render feature: see
 | Remapping screen with capture, conflicts, reset, events | implemented | `accessibility` tests |
 | Captions: `caption_track` asset, runtime controller, `engine.CaptionPlayer`, presentation, caption settings, live region, WebVTT/SRT import | implemented | `cargo test -p engine-project --test ui -- captions::`, `-p engine-mcp --test accessibility` |
 | Captions driven by an audio source's playback position | hook only (`CaptionClock`); `engine-audio` exposes no position clock yet | see [Time source](#time-source) |
-| Text selection and caret exposed to AT | not implemented | see [Limits](#limits) |
+| Text selection and caret exposed to AT | supported | Non-password inputs expose logical lines. See [Limits](#limits). |
 
 ## Tree model
 
@@ -96,10 +96,11 @@ Nodes scrolled out of a scroll view stay in the tree; their parents have
 | `description` | `accessibility.description`, else the tooltip text when the name came from elsewhere. |
 | `placeholder` | Placeholder of an empty input or dropdown. |
 | `value` | `Text` (text input, dropdown choice) or `Number {value, min, max, step}` (slider, progress; step `0` is read-only). A password is **never** exposed. |
+| `text_selection` | Anchor and caret in Unicode scalar values for non-password inputs. Equal offsets indicate a caret. |
 | `states` | `checked`, `expanded`, `selected` (tri-state: `None` means not applicable), `disabled`, `focused`, `focusable`, `password`, `read_only` (disabled text input), `modal`. |
 | `bounds` | Border box in **window logical pixels** (after UI scale). |
 | `clips_children`, `scroll` | Scroll views, virtual lists and clipped nodes; scroll offset and maximum. |
-| `actions` | Subset of `focus`, `click`, `increment`, `decrement`, `set_value`, `scroll_into_view`, `expand`, `collapse`. |
+| `actions` | Subset of `focus`, `click`, `increment`, `decrement`, `set_value`, `set_text_selection`, `scroll_into_view`, `expand`, `collapse`. |
 | `children` | Reading order. |
 | `live` | `off`, `polite` or `assertive` (`accessibility.live`). |
 | `position` | 1-based position and set size of list items, tabs and options. Virtual lists report the full item count. |
@@ -126,7 +127,7 @@ that gained or lost `focused`.
 | `toggle` | `check_box` | text | `checked` | `focus`, `click` |
 | `slider` | `slider` | label, else tooltip | number with step | `focus`, `increment`, `decrement`, `set_value` |
 | `progress` | `progress_bar` | label, else tooltip | number, step 0 | |
-| `text_input` | `text_input`, `multiline_text_input` or `password_input` | label, else tooltip | text (not for passwords), `placeholder`, `password`, `read_only` when disabled | `focus`, `click`, `set_value` |
+| `text_input` | `text_input`, `multiline_text_input` or `password_input` | label, else tooltip | text (not for passwords), `placeholder`, `password`, `read_only` when disabled | `focus`, `click`, `set_value`, `set_text_selection` except on passwords |
 | `dropdown` | `combo_box` | label, else tooltip | chosen option text, `expanded` | `focus`, `click`, `expand` or `collapse` |
 | `scroll_view` | `scroll_view` | label only | scroll offsets | |
 | `list` | `list` | label only | | children below |
@@ -186,6 +187,7 @@ request's event with the pointer's and the keyboard's.
 | toggle | `click` | `ui.value_changed` (new bool) |
 | slider | `increment`, `decrement` | one step, `ui.value_changed` |
 | slider | `set_numeric(v)` | snapped to the step grid; outside the range is `Rejected`; `ui.value_changed` |
+| non-password text input | `set_text_selection { anchor, caret }` | Sets the directed range without changing text. Out-of-bounds offsets are rejected. |
 | text input | `set_text(s)` | replaces the text, caret to the end, `ui.text_changed`; over `maxLength`, control characters, or a newline in a single-line input are `Rejected` |
 | text input | `click`, `focus` | focus (and IME) |
 | dropdown | `click`, `expand` / `collapse` | opens or closes the popup |
@@ -245,9 +247,10 @@ candidate (it has no visible area, so a pointer cannot hit it).
    `Unavailable(reason)` (the default; headless runs and hosts without the
    bridge), `Idle` (installed, nothing connected) or `Connected`.
 
-Mapped platform actions: `Click`, `Focus`, `Increment`, `Decrement`, `Expand`,
-`Collapse`, `ScrollIntoView`, `SetValue` with text or a number. Others (context
-menus, scroll by unit, text selection, `ReplaceSelectedText`) are dropped.
+The bridge maps `Click`, `Focus`, `Increment`, `Decrement`, `Expand`,
+`Collapse`, `ScrollIntoView`, `SetValue` with text or a number and
+`SetTextSelection` with positions in the target field's runs. It drops
+context menus, scrolling by unit and `ReplaceSelectedText`.
 
 ### Platform status
 
@@ -448,10 +451,10 @@ for event in controller.tick(world)? { /* RemapEvent */ }
 - Names composed from descendants are at most 1024 bytes.
 - At most 64 AT requests per tick and 64 retained outcomes; 128 platform requests
   are held between ticks.
-- The tree for the focused text input exposes its value but **not the caret or
-  selection**, and no text runs, so a screen reader reads the field value as one
-  string and does not announce per-character caret movement. Setting the value
-  works. This needs text-run nodes with character metrics from the text backend.
+- `access_tree_update` emits a text run per hard line with UTF-8 lengths,
+  including an empty run after a trailing newline. It exposes the caret and
+  selection without glyph geometry or soft line breaks. Standalone `access_node`
+  omits the synthetic runs, selection and selection action.
 - Changes made by a request show in the tree one tick later (the tree is built
   from the layout the tick started with).
 - Only whole-window UI is exposed: world-space panels and world text have no
@@ -627,7 +630,7 @@ when `captionsEnabled` is off, and removed while a modal dialog is open (see
   playback-position clock yet; use a `CaptionClock` (see [Time source](#time-source)).
 - Reading operating-system preferences (reduced motion, high contrast, text
   size, "screen reader running") and applying them to the settings.
-- Caret, selection and text-run exposure (above), and tree support for world-space
+- Glyph geometry and soft wrapping for text runs, and tree support for world-space
   UI panels.
 - Heading levels, form relationships (labelled-by), and relations between a
   slider and an adjacent label: author them with `accessibility.label` for now.
