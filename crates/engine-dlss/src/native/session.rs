@@ -138,7 +138,8 @@ impl Session {
         check("create upscaler parameter map", unsafe {
             engine_ngx_create_upscaler(context.native_handle(), &mut raw)
         })?;
-        let handle = NonNull::new(raw).ok_or_else(|| Error::Unavailable("null NGX handle".into()))?;
+        let handle =
+            NonNull::new(raw).ok_or_else(|| Error::Unavailable("null NGX handle".into()))?;
         let bridge = Bridge(handle);
         let (mut width, mut height, mut major, mut minor) = (0, 0, 0, 0);
         // SAFETY: live session and uniquely borrowed output integers.
