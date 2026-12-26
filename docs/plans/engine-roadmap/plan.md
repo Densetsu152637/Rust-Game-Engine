@@ -10,10 +10,10 @@ Nodes: 204. Revision: 7.
 | Status | Nodes |
 | ------ | ----- |
 | pending | 1 |
-| in progress | 2 |
-| in review | 7 |
+| in progress | 1 |
+| in review | 2 |
 | blocked | 1 |
-| done | 190 |
+| done | 196 |
 | owner-deferred | 3 |
 
 Open gates: none.
@@ -167,8 +167,8 @@ Open gates: none.
 | ID | Title | Kind | Size | Status | Depends on | Security | PRs |
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
 | dlss5-neural | DLSS 5 neural rendering | pr | large | blocked | dlss-linux-iq-validation, dlss-ray-reconstruction |  |  |
-| dlss-fg-context-params | FG-only context and evaluate parameters | pr | few-medium | in review | dlss-fg-presentation |  | Densetsu152637/Rust-Game-Engine#211 |
-| dlss-fg-presentation | DLSS frame-generation presentation | pr | large | in review | render-pipelining-thread, render-round2, std-dlss |  | Densetsu152637/Rust-Game-Engine#208 |
+| dlss-fg-context-params | FG-only context and evaluate parameters | pr | few-medium | done | dlss-fg-presentation |  | Densetsu152637/Rust-Game-Engine#211 |
+| dlss-fg-presentation | DLSS frame-generation presentation | pr | large | done | render-pipelining-thread, render-round2, std-dlss |  | Densetsu152637/Rust-Game-Engine#208 |
 | dlss-linux-iq-validation | Linux FG packaging and image-quality validation | pr | few-medium | in review | dlss-fg-context-params, std-tooling |  | Densetsu152637/Rust-Game-Engine#212 |
 | dlss-ray-reconstruction | Integrate ray reconstruction into desktop rendering | pr | large | pending | dlss-rr-evaluate, rt-guide-buffers |  |  |
 | dlss-reflex | Enable NVIDIA Reflex when wgpu supports low-latency swapchain creation | pr | large | owner-deferred | dlss-fg-presentation |  |  |
@@ -312,7 +312,7 @@ No nodes.
 | lightmap-atlas | UV2 checks, atlas, texels, dilation | pr | large | done | lightmap-core |  | Densetsu152637/Rust-Game-Engine#168 |
 | lightmap-atmosphere | Atmosphere sky and attenuated sun | pr | few-medium | done | lightmap-cli-mcp |  | Densetsu152637/Rust-Game-Engine#181 |
 | lightmap-authoring | LightmapStatic component | pr | few-medium | done | none |  | Densetsu152637/Rust-Game-Engine#165 |
-| lightmap-baked-lights | Fully baked static lights | pr | few-medium | in progress | lightmap-cli-mcp |  | Densetsu152637/Rust-Game-Engine#207 |
+| lightmap-baked-lights | Fully baked static lights | pr | few-medium | done | lightmap-cli-mcp |  | Densetsu152637/Rust-Game-Engine#207 |
 | lightmap-bvh-extract | Shared BVH, math and sampling crate | pr | few-medium | done | lightmap-core |  | Densetsu152637/Rust-Game-Engine#167 |
 | lightmap-cli-mcp | CLI, MCP, package warning, guide | pr | large | done | lightmap-collect, lightmap-publish, lightmap-trace | yes | Densetsu152637/Rust-Game-Engine#178 |
 | lightmap-collect | Project scene to bake input, input hash | pr | large | done | lightmap-authoring, lightmap-core | yes | Densetsu152637/Rust-Game-Engine#171 |
@@ -322,7 +322,7 @@ No nodes.
 | lightmap-editor | Bake action with progress and cancel | pr | few-medium | done | lightmap-cli-mcp |  | Densetsu152637/Rust-Game-Engine#182 |
 | lightmap-gpu-validation | Rendered bake against the path tracer | pr | few-medium | done | lightmap-cli-mcp |  | Densetsu152637/Rust-Game-Engine#179 |
 | lightmap-publish | States, transactional publish, clear | pr | large | done | lightmap-core | yes | Densetsu152637/Rust-Game-Engine#172 |
-| lightmap-seams | Least-squares seam fit | pr | few-medium | in review | lightmap-trace |  | Densetsu152637/Rust-Game-Engine#204 |
+| lightmap-seams | Least-squares seam fit | pr | few-medium | done | lightmap-trace |  | Densetsu152637/Rust-Game-Engine#204 |
 | lightmap-trace | CPU path-traced bake | pr | large | done | lightmap-atlas, lightmap-bvh-extract |  | Densetsu152637/Rust-Game-Engine#175 |
 | lightmap-unwrap | Generated UV2 as a new mesh asset | pr | few-medium | done | lightmap-cli-mcp |  | Densetsu152637/Rust-Game-Engine#186 |
 | software-vulkan | Compare headless CPU Vulkan drivers on hosted Linux | pr | few-medium | done | none |  | Densetsu152637/Rust-Game-Engine#205 |
@@ -342,8 +342,8 @@ No nodes.
 
 | ID | Title | Kind | Size | Status | Depends on | Security | PRs |
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
-| pointer-3d-viewport | pointer position in the 3D viewport | pr | minor-set | in review | none |  | Densetsu152637/Rust-Game-Engine#203 |
-| present-mode-setting | vsync as a runtime setting | pr | minor-set | in review | none |  | Densetsu152637/Rust-Game-Engine#206 |
+| pointer-3d-viewport | pointer position in the 3D viewport | pr | minor-set | done | none |  | Densetsu152637/Rust-Game-Engine#203 |
+| present-mode-setting | vsync as a runtime setting | pr | minor-set | done | none |  | Densetsu152637/Rust-Game-Engine#206 |
 
 ## Dependency graph
 
@@ -838,7 +838,7 @@ graph TD
   n133 --> n202
   n23 --> n203
   classDef done fill:#d4f4d4
-  class n0,n1,n2,n3,n4,n5,n6,n7,n8,n9,n10,n11,n12,n20,n21,n22,n23,n24,n25,n26,n27,n28,n29,n30,n31,n32,n33,n34,n35,n36,n38,n39,n40,n42,n43,n44,n45,n46,n47,n48,n49,n50,n52,n53,n55,n56,n57,n58,n59,n60,n61,n62,n63,n64,n65,n66,n67,n68,n69,n70,n71,n72,n73,n74,n75,n76,n79,n80,n81,n82,n83,n84,n85,n86,n87,n88,n89,n90,n91,n92,n93,n94,n95,n96,n97,n98,n99,n100,n101,n102,n103,n104,n105,n106,n107,n108,n109,n110,n111,n112,n113,n114,n115,n116,n118,n119,n120,n121,n122,n123,n124,n125,n126,n127,n128,n129,n130,n131,n132,n133,n134,n135,n136,n137,n138,n139,n140,n141,n142,n143,n144,n145,n146,n147,n148,n149,n150,n151,n152,n153,n154,n155,n156,n157,n158,n159,n160,n161,n162,n163,n164,n165,n166,n167,n168,n169,n170,n171,n172,n173,n174,n175,n176,n177,n178,n179,n180,n181,n182,n183,n184,n185,n186,n187,n188,n189,n190,n191,n192,n193,n194,n195,n196,n197,n198,n199,n200,n201,n202,n203 done
+  class n0,n1,n2,n3,n4,n5,n6,n7,n8,n9,n10,n11,n12,n14,n15,n20,n21,n22,n23,n24,n25,n26,n27,n28,n29,n30,n31,n32,n33,n34,n35,n36,n38,n39,n40,n41,n42,n43,n44,n45,n46,n47,n48,n49,n50,n51,n52,n53,n55,n56,n57,n58,n59,n60,n61,n62,n63,n64,n65,n66,n67,n68,n69,n70,n71,n72,n73,n74,n75,n76,n77,n78,n79,n80,n81,n82,n83,n84,n85,n86,n87,n88,n89,n90,n91,n92,n93,n94,n95,n96,n97,n98,n99,n100,n101,n102,n103,n104,n105,n106,n107,n108,n109,n110,n111,n112,n113,n114,n115,n116,n118,n119,n120,n121,n122,n123,n124,n125,n126,n127,n128,n129,n130,n131,n132,n133,n134,n135,n136,n137,n138,n139,n140,n141,n142,n143,n144,n145,n146,n147,n148,n149,n150,n151,n152,n153,n154,n155,n156,n157,n158,n159,n160,n161,n162,n163,n164,n165,n166,n167,n168,n169,n170,n171,n172,n173,n174,n175,n176,n177,n178,n179,n180,n181,n182,n183,n184,n185,n186,n187,n188,n189,n190,n191,n192,n193,n194,n195,n196,n197,n198,n199,n200,n201,n202,n203 done
   classDef blocked fill:#f8d4d4
   class n13 blocked
 ```
@@ -1258,7 +1258,7 @@ Acceptance:
 - Group: dlss-completion
 - Kind: pr
 - Size: few-medium
-- Status: in review
+- Status: done
 - Security: no
 - Depends on: `dlss-fg-presentation`
 - Aliases: none
@@ -1284,18 +1284,19 @@ Acceptance:
 > **Handoff notes:** none.
 > At 9b295b7a, four targeted RTX 5080 offscreen checks passed. With only nvngx_dlssg.dll, generated linear HDR scene and UI were 3.9961 and 2.4980 vs 4 and 2.5 for scRGB and PQ. Higher brightness, moving UI recomposition, fallback, 2x/4x and SR+FG passed. The normalized path can saturate above four display peaks.
 > Merged to train/v0.11.0 at 2ca00293 (#211). Remaining acceptance checks run on the combined train.
+> The [Linux workspace tests](https://github.com/Densetsu152637/Rust-Game-Engine/actions/runs/51900723376/job/160463404778) passed at 2ca00293. Windows Clippy passed on the same revision.
 
 Acceptance:
 - [x] FG GPU tests on the RTX 5080 for the FG-only context and the HDR/UI-alpha paths (`cargo test -p engine-desktop --locked -- --include-ignored`, local run recorded)
-- [ ] explicit unsupported errors on other hardware (`cargo test -p engine-dlss --locked`)
-- [ ] workspace clippy and tests pass in CI (`cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked`)
+- [x] explicit unsupported errors on other hardware (`cargo test -p engine-dlss --locked`)
+- [x] workspace clippy and tests pass in CI (`cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked`)
 
 ### dlss-fg-presentation: DLSS frame-generation presentation
 
 - Group: dlss-completion
 - Kind: pr
 - Size: large
-- Status: in review
+- Status: done
 - Security: no
 - Depends on: `render-pipelining-thread`, `render-round2`, `std-dlss`
 - Aliases: none
@@ -1321,11 +1322,12 @@ Acceptance:
 > After integration with runtime VSync at 4ee6a976, 17 pacing and swapchain tests and two desktop offscreen tests passed. Physical display timing remains unmeasured.
 > Merged as 74fae1b6 (#208). Physical display timing remains open. The current wgpu HAL owns Vulkan swapchain creation and submission; the SDK headers alone cannot enable VK_NV_low_latency2.
 > Owner decision 2026-12-26: move the Reflex checklist item to owner-deferred dlss-reflex. Keep wgpu and revisit only after a supported swapchain hook becomes available.
+> The [Linux workspace tests](https://github.com/Densetsu152637/Rust-Game-Engine/actions/runs/51900723376/job/160463404778) passed at 2ca00293. Windows Clippy passed. The GPU and synthetic pacing checks cover submission lifetime and deadlines. They cannot measure display cadence.
 
 Acceptance:
-- [ ] the FG half of "RR and FG GPU tests on the RTX 5080" (FG pacing and lifetime GPU test, `cargo test -p engine-desktop --locked -- --include-ignored` run locally and recorded with the user present)
-- [ ] explicit unsupported errors on other hardware for FG paths (`cargo test -p engine-dlss --locked`)
-- [ ] workspace clippy and tests pass in CI (`cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked`)
+- [x] the FG half of "RR and FG GPU tests on the RTX 5080" (FG pacing and lifetime GPU test, `cargo test -p engine-desktop --locked -- --include-ignored` run locally and recorded with the user present)
+- [x] explicit unsupported errors on other hardware for FG paths (`cargo test -p engine-dlss --locked`)
+- [x] workspace clippy and tests pass in CI (`cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked`)
 
 ### dlss-linux-iq-validation: Linux FG packaging and image-quality validation
 
@@ -2079,7 +2081,7 @@ Acceptance:
 - Group: render-features
 - Kind: pr
 - Size: few-medium
-- Status: in progress
+- Status: done
 - Security: no
 - Depends on: `lightmap-cli-mcp`
 - Aliases: none
@@ -2093,9 +2095,10 @@ Acceptance:
 > **Design:** docs/decisions/lightmap-baker.md. Optional: not part of the first version.
 > Windows offscreen rough_floor_matches_live_direct_light on e1d77731 passed. Each RGB channel measured live 0.69677734375 vs baked 0.6875 (1.3315% error, limit 5%). Adapter identity was not logged.
 > Merged to train/v0.11.0 as 41a75fbb (#207), including the mismatched-asset regression.
+> The [Linux workspace tests](https://github.com/Densetsu152637/Rust-Game-Engine/actions/runs/51900723376/job/160463404778) passed at 2ca00293.
 
 Acceptance:
-- [ ] `cargo test -p engine-project -p engine-lightmap -p engine-tooling --locked` exits 0: light absent from the frame only when baked, back after `--clear`. Local GPU: baked and real-time direct light on a rough floor differ by <= 5%
+- [x] `cargo test -p engine-project -p engine-lightmap -p engine-tooling --locked` exits 0: light absent from the frame only when baked, back after `--clear`. Local GPU: baked and real-time direct light on a rough floor differ by <= 5%
 
 ### lightmap-bvh-extract: Shared BVH, math and sampling crate
 
@@ -2352,7 +2355,7 @@ Acceptance:
 - Group: render-features
 - Kind: pr
 - Size: few-medium
-- Status: in review
+- Status: done
 - Security: no
 - Depends on: `lightmap-trace`
 - Aliases: none
@@ -2365,9 +2368,10 @@ Acceptance:
 > **Paths:** `crates/engine-lightmap/{src/seams.rs,tests/seams.rs}`
 > **Design:** docs/decisions/lightmap-baker.md. Optional: not part of the first version.
 > Merged to train/v0.11.0 as 79b2a422 (#204) with world-space normal and split-chart regressions.
+> The [Linux workspace tests](https://github.com/Densetsu152637/Rust-Game-Engine/actions/runs/51900723376/job/160463404778) passed at 2ca00293.
 
 Acceptance:
-- [ ] `cargo test -p engine-lightmap --test seams --locked` exits 0: mean seam difference falls by >= 80%; no texel becomes negative; hard-normal edges untouched
+- [x] `cargo test -p engine-lightmap --test seams --locked` exits 0: mean seam difference falls by >= 80%; no texel becomes negative; hard-normal edges untouched
 
 ### lightmap-trace: CPU path-traced bake
 
@@ -2918,7 +2922,7 @@ Acceptance:
 - Group: game-requests
 - Kind: pr
 - Size: minor-set
-- Status: in review
+- Status: done
 - Security: no
 - Depends on: none
 - Aliases: none
@@ -2929,17 +2933,18 @@ Acceptance:
 
 > Needed by Recursio-Game exact-pointer-picking (its gap E2). Today ActionFrame.pointer is in the 2D camera's letterboxed logical pixels, so a 3D ray is off by the letterbox bars.
 > Merged to train/v0.11.0 as 4ffbd83d (#203) after independent review and four hosted checks. Startup and stale samples now yield no 3D pointer.
+> The [Linux workspace tests](https://github.com/Densetsu152637/Rust-Game-Engine/actions/runs/51900723376/job/160463404778) passed at 2ca00293.
 
 Acceptance:
-- [ ] ActionFrame gives game code the pointer in the 3D viewport together with that viewport's size.
-- [ ] A test maps the pointer correctly in a window that is not a whole multiple of the 2D camera's logical size.
+- [x] ActionFrame gives game code the pointer in the 3D viewport together with that viewport's size.
+- [x] A test maps the pointer correctly in a window that is not a whole multiple of the 2D camera's logical size.
 
 ### present-mode-setting: vsync as a runtime setting
 
 - Group: game-requests
 - Kind: pr
 - Size: minor-set
-- Status: in review
+- Status: done
 - Security: no
 - Depends on: none
 - Aliases: none
@@ -2950,10 +2955,11 @@ Acceptance:
 
 > Needed by Recursio-Game stage-23 (settings menu, its backlog item B5). Today only the ENGINE_PRESENT_MODE environment variable selects the mode, at start.
 > Merged to train/v0.11.0 as f2dc9819 (#206). The combined swapchain and pacing tests passed on the integration branch for #208.
+> The [Linux workspace tests](https://github.com/Densetsu152637/Rust-Game-Engine/actions/runs/51900723376/job/160463404778) passed at 2ca00293.
 
 Acceptance:
-- [ ] Game code or a saved player setting changes the present mode while the window is open, without a restart.
-- [ ] ENGINE_PRESENT_MODE still overrides the setting, and an unsupported mode falls back as it does today.
+- [x] Game code or a saved player setting changes the present mode while the window is open, without a restart.
+- [x] ENGINE_PRESENT_MODE still overrides the setting, and an unsupported mode falls back as it does today.
 
 ### project-render-thread-option: project setting that turns the render thread on
 
