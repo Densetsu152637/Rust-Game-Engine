@@ -4,8 +4,7 @@ use super::{
     Bridge, Caps, FrameGenerator, Wide, check, engine_ngx_api_version, engine_ngx_create_fg,
     engine_ngx_create_fg_feature, engine_ngx_fg_missing_extension, engine_ngx_fg_multi_frame_max,
 };
-use crate::framegen::runtime::FG_RUNTIME;
-pub(crate) use crate::framegen::runtime::validate_runtime;
+use crate::runtime::{FG_RUNTIME, validate_runtimes};
 use crate::{
     ColorFormat, Context, Error, FrameGenerationOptions, FrameGenerationStatus, Result,
     SessionOptions,
@@ -51,7 +50,7 @@ impl FrameGenerator {
         let device = context.device().clone();
         let queue = context.queue().clone();
         options.validate(device.limits().max_texture_dimension_2d)?;
-        validate_runtime(&session.runtime_dir)?;
+        validate_runtimes(&session.runtime_dir, &[crate::Feature::FrameGeneration])?;
         check_extensions(&context, session)?;
         let (color, native_color) = match options.color_format {
             ColorFormat::Rgba8Unorm => {

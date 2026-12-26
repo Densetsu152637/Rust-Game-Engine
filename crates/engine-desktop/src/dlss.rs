@@ -53,6 +53,16 @@ impl Default for DlssConfig {
     }
 }
 impl DlssConfig {
+    fn uses_reconstruction(&self, request: DlssRequest) -> bool {
+        self.ray_reconstruction && request.super_resolution
+    }
+
+    #[cfg(any(feature = "dlss", test))]
+    fn generation_limit(&self, request: DlssRequest) -> Option<std::num::NonZeroU32> {
+        self.frame_generation_fps
+            .filter(|_| !self.uses_reconstruction(request))
+    }
+
     /// Explicit directory, else the environment variable, else `fallback`.
     fn resolve(
         explicit: &Option<PathBuf>,
@@ -247,7 +257,7 @@ pub async fn request_upscaler_gpu(
     }
     let reason = match try_dlss_device(&instance, surface, options, config, request).await {
         Ok(ready) => return ready_gpu(instance, ready, options),
-        Err(reason) if config.ray_reconstruction && request.super_resolution => {
+        Err(reason) if config.uses_reconstruction(request) => {
             format!("Ray Reconstruction unavailable: {reason}")
         }
         Err(reason) => reason,
@@ -314,11 +324,11 @@ async fn try_dlss_device(
         ));
     }
     let paths = DlssPaths {
-        ray_reconstruction: config.ray_reconstruction && request.super_resolution,
+        ray_reconstruction: config.uses_reconstruction(request),
         sr_unavailable: (!request.super_resolution)
             .then(|| "device prepared only for DLSS Frame Generation".into()),
         project_id: config.project_id.clone(),
-        frame_generation_fps: config.frame_generation_fps,
+        frame_generation_fps: config.generation_limit(request),
         runtime_dir: config
             .resolved_runtime_dir()
             .ok_or("no DLSS runtime directory (set DlssConfig.runtime_dir or NGX_RUNTIME_DIR)")?,
@@ -423,6 +433,24 @@ fn prepare_features(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reconstruction_devices_ignore_the_generation_cap() {
+        let cap = std::num::NonZeroU32::new(60);
+        let mut config = DlssConfig {
+            frame_generation_fps: cap,
+            ray_reconstruction: true,
+            ..Default::default()
+        };
+        assert_eq!(config.generation_limit(DlssRequest::ALL), None);
+        let generation_only = DlssRequest {
+            super_resolution: false,
+            frame_generation: true,
+        };
+        assert_eq!(config.generation_limit(generation_only), cap);
+        config.ray_reconstruction = false;
+        assert_eq!(config.generation_limit(DlssRequest::ALL), cap);
+    }
 
     #[test]
     fn a_renderer_without_a_prepared_device_reports_a_precise_reason() {
