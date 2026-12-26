@@ -25,6 +25,10 @@ digraph plan {
   "timings" [label="timings\npending"];
   "vfx-budget" [label="vfx-budget\npending"];
   "vfx-resolution" [label="vfx-resolution\npending"];
+  "world-cache" [label="world-cache\npending"];
+  "world-lods" [label="world-lods\npending"];
+  "world-render" [label="world-render\npending"];
+  "world-workers" [label="world-workers\npending"];
   "acoustic-buffers" -> "acceptance";
   "asset-release" -> "acceptance";
   "boss-lod" -> "acceptance";
@@ -48,6 +52,7 @@ digraph plan {
   "timings" -> "acceptance";
   "vfx-budget" -> "acceptance";
   "vfx-resolution" -> "acceptance";
+  "world-render" -> "acceptance";
   "timings" -> "acoustic-buffers";
   "timings" -> "boss-lod";
   "fluid-surface" -> "caustics";
@@ -64,4 +69,9 @@ digraph plan {
   "timings" -> "texture-residency";
   "timings" -> "vfx-budget";
   "timings" -> "vfx-resolution";
+  "world-lods" -> "world-cache";
+  "timings" -> "world-lods";
+  "world-cache" -> "world-render";
+  "world-workers" -> "world-render";
+  "timings" -> "world-workers";
 }

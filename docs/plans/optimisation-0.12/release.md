@@ -4,7 +4,7 @@
 
 ## Release goals
 
-- Ship the six workloads below as optional, independently selectable features on train/v0.12.0 after v0.11.0. Existing scenes load with their previous defaults. Report unsupported capabilities and keep a tested fallback for each accelerated path.
+- Ship the seven workloads below as optional, independently selectable features on train/v0.12.0 after v0.11.0. Existing scenes load with their previous defaults. Report unsupported capabilities and keep a tested fallback for each accelerated path.
 - Deliver the fourteen recommendations from the initial review, including controller selection, output selection, safe slot deletion, accessible selection, translation checks, graph creation and diagnostics, JPEG import, macOS bundle identifiers, interpolation, profiling, flow fields, motion history and shadow optimisation.
 - Make every performance claim reproducible. Report a win only where repeated measurements separate it from variation. Keep a slower or inconclusive experiment out of automatic selection. Publish limitations and the actual conditions tested.
 - Keep gameplay state independent of visual detail and preserve hard resource limits. Every change includes an automated correctness regression. The final comparison covers individual workloads and their interaction.
@@ -21,6 +21,12 @@ Use deterministic procedural fixtures with committed generators, seeds and compa
 | Fluid caustics | Generate a pool with a tiled bottom, an occluder, flat water and moving waves. Compare full resolution, reduced resolution, projected fallback and off. | Refraction conserves bounded brightness. Dry and shadowed receivers stay unlit. Do not change physics. |
 | Coloured shafts | Cross red and blue lights in dusty air with moving shutters and camera cuts. Sweep froxel density and local light budget. | Preserve separate colours and visibility. Compare against the full grid, including ghosting and edge stability. |
 | Hall acoustics | Generate a hall with pillars, reflective panels, absorbers, moving sources, a moving listener and an opening door. Sweep ray count, path order and source count. | Preserve validated path order, delays and gains. Compare impulse histograms with fixed seeds. Check invalidation and audio deadlines. |
+
+## Distant world rendering
+
+Use ordinary authored meshes and the existing streaming cells. The reference is [Distant Horizons](https://modrinth.com/mod/distanthorizons/) for retaining simplified scenery over long distances. No voxel storage, block mesher, procedural world generator or game-specific format is required. Retain the existing heightfield terrain LOD and one-proxy manifest path. Make the new distance policy optional.
+
+Fly over generated hills, buildings and bridges, return to the start, restart the process and repeat. Edit a building, switch a layer, change the world origin and teleport while jobs are pending. Verify source-aware invalidation, stable distant silhouettes and no holes or duplicate coverage during handoff. Test serial and bounded worker modes. Background workers prepare immutable mesh and draw data. The owning threads apply world mutations and submit GPU work. Measure scheduling, disk reads, warm cache hits, uploads and p99 frame stalls separately from near-field simulation.
 
 ## Integration
 

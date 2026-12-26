@@ -5,11 +5,11 @@
 
 ## Overview
 
-Nodes: 24. Revision: 1.
+Nodes: 28. Revision: 1.
 
 | Status | Nodes |
 | ------ | ----- |
-| pending | 24 |
+| pending | 28 |
 | in progress | 0 |
 | in review | 0 |
 | blocked | 0 |
@@ -22,7 +22,7 @@ Open gates: none.
 
 | ID | Title | Kind | Size | Status | Depends on | Security | PRs |
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
-| acceptance | Publish scenario comparisons and a verified capability guide | pr | large | pending | acoustic-buffers, asset-release, boss-lod, caustics, flow-fields, fluid-surface, gpu-skin, graph-authoring, instance-upload, interpolation, light-shafts, motion-history, player-controls, reflection-search, save-slots, shadow-culling, swarm-extraction, swarm-simulation, text-quality, texture-residency, timings, vfx-budget, vfx-resolution |  |  |
+| acceptance | Publish scenario comparisons and a verified capability guide | pr | large | pending | acoustic-buffers, asset-release, boss-lod, caustics, flow-fields, fluid-surface, gpu-skin, graph-authoring, instance-upload, interpolation, light-shafts, motion-history, player-controls, reflection-search, save-slots, shadow-culling, swarm-extraction, swarm-simulation, text-quality, texture-residency, timings, vfx-budget, vfx-resolution, world-render |  |  |
 | timings | Profile individual systems and callbacks and record replay costs | pr | few-medium | pending | none |  |  |
 
 ## swarms
@@ -82,6 +82,15 @@ Open gates: none.
 | asset-release | Support JPEG glTF textures and configurable macOS release identifiers | pr | minor-set | pending | none |  |  |
 | graph-authoring | Create and register graphs and navigate diagnostics | pr | few-medium | pending | none |  |  |
 
+## world
+
+| ID | Title | Kind | Size | Status | Depends on | Security | PRs |
+| -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
+| world-cache | Persist generated mesh proxies under byte budgets | pr | large | pending | world-lods |  |  |
+| world-lods | Select multiple distant mesh levels for ordinary scene cells | pr | large | pending | timings |  |  |
+| world-render | Prepare distant mesh batches in parallel and budget uploads | pr | large | pending | world-cache, world-workers |  |  |
+| world-workers | Load scene cells using a bounded prioritized worker pool | pr | large | pending | timings |  |  |
+
 ## Dependency graph
 
 ```mermaid
@@ -110,6 +119,10 @@ graph TD
   n21["timings"]
   n22["vfx-budget"]
   n23["vfx-resolution"]
+  n24["world-cache"]
+  n25["world-lods"]
+  n26["world-render"]
+  n27["world-workers"]
   n1 --> n0
   n2 --> n0
   n3 --> n0
@@ -133,6 +146,7 @@ graph TD
   n21 --> n0
   n22 --> n0
   n23 --> n0
+  n26 --> n0
   n21 --> n1
   n21 --> n3
   n6 --> n4
@@ -149,6 +163,11 @@ graph TD
   n21 --> n20
   n21 --> n22
   n21 --> n23
+  n25 --> n24
+  n21 --> n25
+  n24 --> n26
+  n27 --> n26
+  n21 --> n27
 ```
 
 ## Nodes
@@ -160,7 +179,7 @@ graph TD
 - Size: large
 - Status: pending
 - Security: no
-- Depends on: `acoustic-buffers`, `asset-release`, `boss-lod`, `caustics`, `flow-fields`, `fluid-surface`, `gpu-skin`, `graph-authoring`, `instance-upload`, `interpolation`, `light-shafts`, `motion-history`, `player-controls`, `reflection-search`, `save-slots`, `shadow-culling`, `swarm-extraction`, `swarm-simulation`, `text-quality`, `texture-residency`, `timings`, `vfx-budget`, `vfx-resolution`
+- Depends on: `acoustic-buffers`, `asset-release`, `boss-lod`, `caustics`, `flow-fields`, `fluid-surface`, `gpu-skin`, `graph-authoring`, `instance-upload`, `interpolation`, `light-shafts`, `motion-history`, `player-controls`, `reflection-search`, `save-slots`, `shadow-culling`, `swarm-extraction`, `swarm-simulation`, `text-quality`, `texture-residency`, `timings`, `vfx-budget`, `vfx-resolution`, `world-render`
 - Aliases: none
 - Repos: none
 - Paths: `README.md`, `crates/engine-core/src/profile.rs`, `docs`
@@ -172,6 +191,7 @@ graph TD
 Acceptance:
 - [ ] Publish reproducible comparison tables, support limits and documented quality presets for all six workloads. Preserve old project defaults and report unsupported modes.
 - [ ] Exercise a combined boss, swarm, particles, fluid, lighting and hall replay. Verify toggles, bounded resources and no stale histories. Reconcile README and rendering feature claims with tests.
+- [ ] Include world streaming as the seventh workload in both the published comparisons and the combined replay.
 
 ### acoustic-buffers: Reuse ray dispatch and readback buffers without blocking the mixer
 
@@ -636,3 +656,83 @@ Acceptance:
 Acceptance:
 - [ ] Compare full and half resolution smoke against opaque edges and moving characters. Keep sparks, text and important attack cues sharp.
 - [ ] Measure pixel cost, edge error and GPU time. Fall back to full resolution where depth or blending is incompatible.
+
+### world-cache: Persist generated mesh proxies under byte budgets
+
+- Group: world
+- Kind: pr
+- Size: large
+- Status: pending
+- Security: no
+- Depends on: `world-lods`
+- Aliases: none
+- Repos: none
+- Paths: `crates/engine-project-world/src/world/streaming/partition/proxy.rs`
+- PRs: none
+- Issues: none
+
+> See release.md for the workload, comparison protocol and fallback requirements.
+
+Acceptance:
+- [ ] Reuse the in-memory cache and persist derived proxies by project, source revision, mesh settings and format version. Publish atomically and bound disk and RAM use.
+- [ ] Compare cold and warm restarts. Test changed geometry, materials, transforms, corrupted and oversized entries, missing files and read-only storage. Never trust cache paths outside the cache root.
+
+### world-lods: Select multiple distant mesh levels for ordinary scene cells
+
+- Group: world
+- Kind: pr
+- Size: large
+- Status: pending
+- Security: no
+- Depends on: `timings`
+- Aliases: none
+- Repos: none
+- Paths: `crates/engine-streaming/src/manifest.rs`
+- PRs: none
+- Issues: none
+
+> See release.md for the workload, comparison protocol and fallback requirements.
+
+Acceptance:
+- [ ] Accept existing single-proxy manifests and optional multi-level static mesh proxies. Select by projected error with hysteresis for multiple cameras.
+- [ ] Across a continuous flight and teleport, keep the last valid representation until its replacement is ready. Verify one visible representation, coherent boundaries and correct data layers. No gameplay or collision in distant proxies.
+
+### world-render: Prepare distant mesh batches in parallel and budget uploads
+
+- Group: world
+- Kind: pr
+- Size: large
+- Status: pending
+- Security: no
+- Depends on: `world-cache`, `world-workers`
+- Aliases: none
+- Repos: none
+- Paths: `crates/engine-project-world/src/world/streaming/partition`
+- PRs: none
+- Issues: none
+
+> See release.md for the workload, comparison protocol and fallback requirements.
+
+Acceptance:
+- [ ] Parallelize mesh preparation, visibility and compatible draw packet construction. Keep device submission on the render owner with explicit upload limits, back pressure and a serial fallback.
+- [ ] Measure cold and warm flight across edited ordinary meshes, including origin shifts, camera reversal and teleport. Compare one and many workers for output parity, p99 stalls, draw calls, memory and cache hits.
+
+### world-workers: Load scene cells using a bounded prioritized worker pool
+
+- Group: world
+- Kind: pr
+- Size: large
+- Status: pending
+- Security: no
+- Depends on: `timings`
+- Aliases: none
+- Repos: none
+- Paths: `crates/engine-project-world/src/world/streaming/partition/load.rs`
+- PRs: none
+- Issues: none
+
+> See release.md for the workload, comparison protocol and fallback requirements.
+
+Acceptance:
+- [ ] Replace per-load thread creation with bounded cancellable jobs. Prioritize visible near cells and keep deterministic main-thread world mutations.
+- [ ] Compare planning costs against the current scheduler at 65,536 cells. Use indexed queries with identical layer, pin and unload semantics. Test stale jobs after teleport and shutdown.

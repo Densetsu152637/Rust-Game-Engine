@@ -1,0 +1,34 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "world-cache",
+      "text": "Reuse the in-memory cache and persist derived proxies by project, source revision, mesh settings and format version. Publish atomically and bound disk and RAM use."
+    },
+    {
+      "done": false,
+      "origin": "world-cache",
+      "text": "Compare cold and warm restarts. Test changed geometry, materials, transforms, corrupted and oversized entries, missing files and read-only storage. Never trust cache paths outside the cache root."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "world-lods"
+  ],
+  "group": "world",
+  "id": "world-cache",
+  "issues": [],
+  "kind": "pr",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "paths": [
+    "crates/engine-project-world/src/world/streaming/partition/proxy.rs"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "Persist generated mesh proxies under byte budgets"
+}

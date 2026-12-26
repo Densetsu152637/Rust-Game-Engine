@@ -1,0 +1,35 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "world-render",
+      "text": "Parallelize mesh preparation, visibility and compatible draw packet construction. Keep device submission on the render owner with explicit upload limits, back pressure and a serial fallback."
+    },
+    {
+      "done": false,
+      "origin": "world-render",
+      "text": "Measure cold and warm flight across edited ordinary meshes, including origin shifts, camera reversal and teleport. Compare one and many workers for output parity, p99 stalls, draw calls, memory and cache hits."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "world-cache",
+    "world-workers"
+  ],
+  "group": "world",
+  "id": "world-render",
+  "issues": [],
+  "kind": "pr",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "paths": [
+    "crates/engine-project-world/src/world/streaming/partition"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "Prepare distant mesh batches in parallel and budget uploads"
+}

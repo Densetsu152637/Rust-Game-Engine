@@ -9,6 +9,11 @@
       "done": false,
       "origin": "acceptance",
       "text": "Exercise a combined boss, swarm, particles, fluid, lighting and hall replay. Verify toggles, bounded resources and no stale histories. Reconcile README and rendering feature claims with tests."
+    },
+    {
+      "done": false,
+      "origin": "acceptance",
+      "text": "Include world streaming as the seventh workload in both the published comparisons and the combined replay."
     }
   ],
   "aliases": [],
@@ -36,7 +41,8 @@
     "texture-residency",
     "timings",
     "vfx-budget",
-    "vfx-resolution"
+    "vfx-resolution",
+    "world-render"
   ],
   "group": "measurement",
   "id": "acceptance",

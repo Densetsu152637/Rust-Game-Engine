@@ -23,6 +23,10 @@ graph TD
   n21["timings"]
   n22["vfx-budget"]
   n23["vfx-resolution"]
+  n24["world-cache"]
+  n25["world-lods"]
+  n26["world-render"]
+  n27["world-workers"]
   n1 --> n0
   n2 --> n0
   n3 --> n0
@@ -46,6 +50,7 @@ graph TD
   n21 --> n0
   n22 --> n0
   n23 --> n0
+  n26 --> n0
   n21 --> n1
   n21 --> n3
   n6 --> n4
@@ -62,3 +67,8 @@ graph TD
   n21 --> n20
   n21 --> n22
   n21 --> n23
+  n25 --> n24
+  n21 --> n25
+  n24 --> n26
+  n27 --> n26
+  n21 --> n27
