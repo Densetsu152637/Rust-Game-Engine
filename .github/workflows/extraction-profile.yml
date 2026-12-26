@@ -1,0 +1,58 @@
+name: Extraction profile comparison
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: ['train/**']
+    paths:
+      - .github/workflows/extraction-profile.yml
+      - scripts/ci/extraction-profile.sh
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  compare:
+    # Keep CPU and toolchain constant across all three measurements.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 165
+    env:
+      CARGO_PROFILE_RELEASE_PANIC: unwind
+      CARGO_PROFILE_RELEASE_LTO: "false"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: Prepare Linux build dependencies
+        timeout-minutes: 5
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            pkg-config libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev \
+            libx11-dev libxcursor-dev libxi-dev libxrandr-dev libxcb1-dev
+          bash scripts/ci/install-toolchain.sh
+          lscpu
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-targets: "false"
+      - name: Fetch dependencies before timing builds
+        timeout-minutes: 5
+        run: cargo fetch --locked --target x86_64-unknown-linux-gnu
+      - name: Cargo release defaults
+        timeout-minutes: 50
+        run: bash scripts/ci/extraction-profile.sh
+      - name: Thin LTO
+        timeout-minutes: 50
+        env:
+          CARGO_PROFILE_RELEASE_LTO: thin
+        run: bash scripts/ci/extraction-profile.sh
+      - name: Single codegen unit
+        timeout-minutes: 50
+        env:
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "1"
+        run: bash scripts/ci/extraction-profile.sh
