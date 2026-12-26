@@ -1,27 +1,27 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "weather",
       "text": "Author clear, cloudy, overcast, fog, ground mist, rain, thunderstorm, snow, hail and sandstorm by preset. Reject invalid settings. Absent weather preserves current scenes."
     },
     {
-      "done": false,
+      "done": true,
       "origin": "weather",
       "text": "Verify deterministic blended transitions, height falloff for mist, wind, bounded cost, shelter and reduced lightning settings."
     },
     {
-      "done": false,
+      "done": true,
       "origin": "weather",
       "text": "GPU readback distinguishes precipitation, dust, fog and mist in rendered scenes. Lightning drives delayed audible thunder without requiring a supplied asset. Test generated audio and timing."
     },
     {
-      "done": false,
+      "done": true,
       "origin": "weather",
       "text": "Document runnable project settings and budget controls with limitations."
     },
     {
-      "done": false,
+      "done": true,
       "origin": "weather",
       "text": "Run a scene with built-in presets alone and compare matched GPU readbacks for distinct rain, snow, hail, clear, cloudy and overcast output."
     }
@@ -33,7 +33,7 @@
   "id": "weather",
   "issues": [],
   "kind": "pr",
-  "notes": "",
+  "notes": "0f2567b2 and e780d8a0. Five simulation tests passed including activation and delayed audio, matched 45 GPU comparisons, mist altitude and shelter checks. Review passed.",
   "paths": [
     "crates/engine-desktop",
     "crates/engine-project",
@@ -45,6 +45,6 @@
   "security": false,
   "securityReason": "",
   "size": "large",
-  "status": "in progress",
+  "status": "done",
   "title": "Drive sky, visibility and precipitation from scene weather"
 }

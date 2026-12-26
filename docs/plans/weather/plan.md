@@ -10,10 +10,10 @@ Nodes: 1. Revision: 1.
 | Status | Nodes |
 | ------ | ----- |
 | pending | 0 |
-| in progress | 1 |
+| in progress | 0 |
 | in review | 0 |
 | blocked | 0 |
-| done | 0 |
+| done | 1 |
 | owner-deferred | 0 |
 
 Open gates: none.
@@ -22,13 +22,15 @@ Open gates: none.
 
 | ID | Title | Kind | Size | Status | Depends on | Security | PRs |
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
-| weather | Drive sky, visibility and precipitation from scene weather | pr | large | in progress | none |  |  |
+| weather | Drive sky, visibility and precipitation from scene weather | pr | large | done | none |  |  |
 
 ## Dependency graph
 
 ```mermaid
 graph TD
   n0["weather"]
+  classDef done fill:#d4f4d4
+  class n0 done
 ```
 
 ## Nodes
@@ -38,7 +40,7 @@ graph TD
 - Group: environment
 - Kind: pr
 - Size: large
-- Status: in progress
+- Status: done
 - Security: no
 - Depends on: none
 - Aliases: none
@@ -47,9 +49,11 @@ graph TD
 - PRs: none
 - Issues: none
 
+> 0f2567b2 and e780d8a0. Five simulation tests passed including activation and delayed audio, matched 45 GPU comparisons, mist altitude and shelter checks. Review passed.
+
 Acceptance:
-- [ ] Author clear, cloudy, overcast, fog, ground mist, rain, thunderstorm, snow, hail and sandstorm by preset. Reject invalid settings. Absent weather preserves current scenes.
-- [ ] Verify deterministic blended transitions, height falloff for mist, wind, bounded cost, shelter and reduced lightning settings.
-- [ ] GPU readback distinguishes precipitation, dust, fog and mist in rendered scenes. Lightning drives delayed audible thunder without requiring a supplied asset. Test generated audio and timing.
-- [ ] Document runnable project settings and budget controls with limitations.
-- [ ] Run a scene with built-in presets alone and compare matched GPU readbacks for distinct rain, snow, hail, clear, cloudy and overcast output.
+- [x] Author clear, cloudy, overcast, fog, ground mist, rain, thunderstorm, snow, hail and sandstorm by preset. Reject invalid settings. Absent weather preserves current scenes.
+- [x] Verify deterministic blended transitions, height falloff for mist, wind, bounded cost, shelter and reduced lightning settings.
+- [x] GPU readback distinguishes precipitation, dust, fog and mist in rendered scenes. Lightning drives delayed audible thunder without requiring a supplied asset. Test generated audio and timing.
+- [x] Document runnable project settings and budget controls with limitations.
+- [x] Run a scene with built-in presets alone and compare matched GPU readbacks for distinct rain, snow, hail, clear, cloudy and overcast output.
