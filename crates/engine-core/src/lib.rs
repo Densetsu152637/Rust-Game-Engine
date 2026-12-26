@@ -20,6 +20,7 @@
 mod app;
 mod error;
 mod profile;
+pub mod swarm;
 
 /// The engine result alias. Its error is [`Error`], into which `?` converts any
 /// `std::error::Error + Send + Sync + 'static` value.
