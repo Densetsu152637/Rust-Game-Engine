@@ -200,3 +200,52 @@ fn replacing_the_path_does_not_redirect_an_open_cache() {
     assert_eq!(cache.stats().disk_hits, 1);
     assert_eq!(fs::read(sentinel).unwrap(), [0; 201]);
 }
+
+#[cfg(windows)]
+#[test]
+fn junction_cannot_redirect_cache_initialization_or_eviction() {
+    let sandbox = tempdir().unwrap();
+    let outside = sandbox.path().join("outside");
+    let nested = outside.join("nested");
+    fs::create_dir_all(&nested).unwrap();
+    let sentinel = format!("{}.hlod", "c".repeat(64));
+    for directory in [&outside, &nested] {
+        fs::write(directory.join(&sentinel), b"preserve").unwrap();
+    }
+    // Fixed relative operands keep temporary directory names out of cmd parsing.
+    let output = std::process::Command::new("cmd.exe")
+        .current_dir(sandbox.path())
+        .args(["/D", "/C", "mklink", "/J", "junction", "outside"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let junction = sandbox.path().join("junction");
+    let target = junction.canonicalize();
+    let direct = ProxyCache::new(&junction, 0, 1).disk_available();
+    let child = junction.join("nested");
+    let ancestor = ProxyCache::new(&child, 0, 1).disk_available();
+    fs::remove_dir(&junction).unwrap();
+    assert_eq!(target.unwrap(), outside.canonicalize().unwrap());
+    assert!(!direct && !ancestor);
+    for directory in [&outside, &nested] {
+        assert_eq!(fs::read(directory.join(&sentinel)).unwrap(), b"preserve");
+        assert!(!directory.join(".hlod-lock").exists());
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_cache_pins_the_directory_until_drop() {
+    let sandbox = tempdir().unwrap();
+    let store = sandbox.path().join("store");
+    let moved = sandbox.path().join("moved");
+    fs::create_dir(&store).unwrap();
+    let cache = ProxyCache::new(&store, 0, 4096);
+    assert!(cache.disk_available());
+    assert!(fs::rename(&store, &moved).is_err());
+    assert!(store.is_dir());
+    assert!(!moved.exists());
+    drop(cache);
+    fs::rename(&store, &moved).unwrap();
+    assert!(moved.is_dir());
+}
