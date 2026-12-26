@@ -54,7 +54,7 @@ pub enum LightmapError {
     /// The cancel flag was set.
     #[error("cancelled")]
     Cancelled,
-    /// A part whose roadmap node has not landed: `bake`, `atlas`, `denoise` or `seams`.
+    /// A requested bake operation is unavailable.
     #[error("not supported yet: {0}")]
     Unsupported(&'static str),
     /// A broken invariant of the baker itself.

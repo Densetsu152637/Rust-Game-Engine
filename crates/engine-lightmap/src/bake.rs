@@ -91,7 +91,7 @@ mod sky;
 mod solid;
 
 use crate::atlas::geometry::MAX_EDGE;
-use crate::denoise::{self, TracedRegion, denoise, denoise_in_steps};
+use crate::denoise::{self, TracedRegion, denoise_in_steps};
 use crate::dilate::dilate;
 use crate::error::{LightmapError, Result, Uv2Problem};
 use crate::output::{
@@ -142,7 +142,6 @@ const LARGE_FILL: f64 = 0.25;
 /// # Errors
 /// - [`LightmapError::Setting`] if `settings` are not valid or `control` asks for more than 256
 ///   threads.
-/// - [`LightmapError::Unsupported`] if the settings ask for a filter that does not exist yet.
 /// - [`LightmapError::Limit`] for more than 4,000,000 triangles over all instances, 1024 lights,
 ///   1 GiB of textures, 4096 receivers, 8 maps, or a map edge above 2048.
 /// - [`LightmapError::Input`] for a value that is not finite, an index, count or size that does not
@@ -164,7 +163,6 @@ pub fn bake(
             message: format!("{} is outside 1..={MAX_THREADS}", control.threads),
         });
     }
-    check_filters(input, settings)?;
     check_plan(input, plan)?;
     let steps = plan.regions.len() as u64 + 1;
     report(control, BakePhase::Prepare, 0, steps)?;
@@ -212,28 +210,6 @@ fn report(control: &BakeControl<'_>, phase: BakePhase, done: u64, total: u64) ->
         return Err(LightmapError::Cancelled);
     }
     (control.progress)(BakeProgress { phase, done, total });
-    Ok(())
-}
-
-/// Runs the requested filters on nothing, so that one that is not supported fails before the
-/// trace and not after it.
-fn check_filters(input: &BakeInput, settings: &BakeSettings) -> Result<()> {
-    if settings.denoise {
-        denoise(&mut TracedRegion {
-            region: Region {
-                instance: 0,
-                lightmap: 0,
-                origin: [0, 0],
-                size: [0, 0],
-            },
-            texels: Vec::new(),
-            halves: [Vec::new(), Vec::new()],
-            valid: Vec::new(),
-        })?;
-    }
-    if settings.seams {
-        fit_seams(input, &[], &mut [])?;
-    }
     Ok(())
 }
 

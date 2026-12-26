@@ -23,8 +23,7 @@ pub struct BakeSettings {
     /// Whether the denoiser runs; default true. It smooths what looks like noise within each
     /// surface, and stops at walls, creases and other edges of the light.
     pub denoise: bool,
-    /// Whether seams between charts are fitted; default false. While the baker has no
-    /// seam fit, a bake with it on fails with [`LightmapError::Unsupported`].
+    /// Fit smooth edges split across UV2 charts before padding. Off by default.
     pub seams: bool,
 }
 
@@ -68,8 +67,7 @@ impl BakeSettings {
         }
     }
 
-    /// Checks that every number is in its range. It accepts `seams` even while a bake does not
-    /// support it.
+    /// Checks that every number is in its range.
     ///
     /// # Errors
     /// Returns [`LightmapError::Setting`] for the first number out of range, or for an odd
