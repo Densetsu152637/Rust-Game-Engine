@@ -24,11 +24,13 @@
   "paths": [
     "crates/engine-assets/src"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#245"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "large",
-  "status": "in progress",
+  "status": "in review",
   "title": "Cook range-readable graphics payloads for streaming"
 }

@@ -10,8 +10,8 @@ Nodes: 39. Revision: 1.
 | Status | Nodes |
 | ------ | ----- |
 | pending | 12 |
-| in progress | 2 |
-| in review | 25 |
+| in progress | 1 |
+| in review | 26 |
 | blocked | 0 |
 | done | 0 |
 | owner-deferred | 0 |
@@ -96,7 +96,7 @@ Open gates: none.
 | ID | Title | Kind | Size | Status | Depends on | Security | PRs |
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
 | asset-audio | Stream audio into RAM by default through persistent workers | pr | large | pending | io-workers |  |  |
-| asset-pack | Cook range-readable graphics payloads for streaming | pr | large | in progress | asset-release |  |  |
+| asset-pack | Cook range-readable graphics payloads for streaming | pr | large | in review | asset-release |  | Densetsu152637/Rust-Game-Engine#245 |
 | asset-runtime | Load runtime assets on demand with explicit residency destinations | pr | large | pending | io-workers |  |  |
 | asset-triggers | Force asset groups from gameplay and native events | pr | large | pending | asset-audio, gpu-meshes |  |  |
 | gpu-meshes | Stream static geometry and demote GPU buffers into the RAM cache | pr | large | pending | gpu-textures, motion-history, world-render |  |  |
@@ -295,13 +295,13 @@ Acceptance:
 - Group: assets
 - Kind: pr
 - Size: large
-- Status: in progress
+- Status: in review
 - Security: no
 - Depends on: `asset-release`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-assets/src`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#245`
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.

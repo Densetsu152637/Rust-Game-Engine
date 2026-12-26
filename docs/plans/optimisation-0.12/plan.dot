@@ -4,7 +4,7 @@ digraph plan {
   "acceptance" [label="acceptance\npending"];
   "acoustic-buffers" [label="acoustic-buffers\nin review"];
   "asset-audio" [label="asset-audio\npending"];
-  "asset-pack" [label="asset-pack\nin progress"];
+  "asset-pack" [label="asset-pack\nin review"];
   "asset-release" [label="asset-release\nin review"];
   "asset-runtime" [label="asset-runtime\npending"];
   "asset-triggers" [label="asset-triggers\npending"];
