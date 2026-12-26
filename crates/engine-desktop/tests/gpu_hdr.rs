@@ -410,7 +410,7 @@ fn resize_keeps_the_hdr_format_and_paper_white() -> anyhow::Result<()> {
 
 #[test]
 #[ignore = "requires a native GPU adapter"]
-fn frame_generation_is_gated_off_while_hdr_output_is_active() -> anyhow::Result<()> {
+fn hdr_keeps_real_frames_when_generation_device_is_unprepared() -> anyhow::Result<()> {
     let mut renderer = renderer(wgpu::TextureFormat::Rgba16Float)?;
     enable(&mut renderer, SCRGB_CHOICE)?;
     let (texture, view) = target(&renderer.gpu, wgpu::TextureFormat::Rgba16Float, SIZE);
@@ -422,15 +422,15 @@ fn frame_generation_is_gated_off_while_hdr_output_is_active() -> anyhow::Result<
     let status = renderer.frame_generation_status().clone();
     assert_eq!(status.state, FrameGenerationState::Fallback, "{status:?}");
     let reason = status.fallback_reason.expect("a reason");
-    assert!(reason.contains("HDR output"), "{reason}");
+    assert!(!reason.is_empty());
+    assert!(!reason.contains("8-bit SDR"), "{reason}");
     // The real frame still reached the HDR surface.
     let (x, y) = ui_at(SIZE);
     let ui = float_pixel(&renderer, &texture, x, y);
     assert!(ui.iter().all(|&c| close(c, 203.0 / 80.0, 3e-3)), "{ui:?}");
     assert_eq!(renderer.generated_frame_count(), 0);
 
-    // Back on SDR the HDR gate is gone (the device may still lack FG, but the
-    // reason is no longer the HDR output).
+    // Switching back to SDR must discard HDR generation state.
     renderer.disable_hdr_output();
     renderer.render_scene(&frame_of(SIZE, 1.0, request), &view, None)?;
     let status = renderer.frame_generation_status().clone();
@@ -446,7 +446,7 @@ struct IdleComposite;
 
 impl PipelineFeature for IdleComposite {
     fn descriptor(&self) -> FeatureDescriptor {
-        FeatureDescriptor::new("test.idle_composite", Stage::Composite)
+        FeatureDescriptor::new("test.idle_composite", Stage::Composite).replayable()
     }
     fn composite_active(&self, _view: &ViewData) -> bool {
         true
@@ -533,5 +533,110 @@ fn a_2d_frame_with_a_composite_feature_keeps_values_above_paper_white() -> anyho
         pixel.iter().all(|&c| c > 1.5 * 203.0 / 80.0),
         "2D value 4.0 must not clamp to paper white: {pixel:?}"
     );
+    Ok(())
+}
+
+#[cfg(feature = "dlss")]
+#[test]
+#[ignore = "requires NGX SDK, NGX_RUNTIME_DIR with FG, NGX_LOG_DIR and RTX Vulkan"]
+fn frame_generation_replays_linear_hdr_once() -> anyhow::Result<()> {
+    for choice in [SCRGB_CHOICE, PQ_CHOICE] {
+        check_hdr_generation(choice)?;
+    }
+    Ok(())
+}
+
+#[cfg(feature = "dlss")]
+fn check_hdr_generation(choice: HdrChoice) -> anyhow::Result<()> {
+    const SIDE: u32 = 256;
+    let config = DlssConfig {
+        prepare_device: true,
+        ..Default::default()
+    };
+    let request = FrameGenerationSettings {
+        mode: FrameGenerationMode::DlssFg,
+        multiplier: 2,
+    };
+    let mut scene = frame_of(SIDE, 4.0, request);
+    // A second overlay draw would turn 2.5 into 1.75.
+    let mut hud = (*scene.sprites.draws[0].mesh).clone();
+    for vertex in &mut hud.vertices {
+        vertex.color[3] = 0.5;
+    }
+    scene.sprites.draws[0].mesh = Arc::new(hud);
+    let (gpu, device) = pollster::block_on(request_upscaler_gpu(
+        GpuContext::instance_with(WgpuBackends::Vulkan),
+        None,
+        &WgpuOptions {
+            backends: WgpuBackends::Vulkan,
+            ..Default::default()
+        },
+        &config,
+        DlssRequest::for_frame(&scene, &config),
+    ))?;
+    assert_eq!(device.frame_generation_unavailable_reason(), None);
+    if cfg!(windows)
+        && !config
+            .resolved_runtime_dir()
+            .unwrap()
+            .join("nvngx_dlss.dll")
+            .is_file()
+    {
+        assert!(device.unavailable_reason().is_some());
+    }
+    let mut renderer = GpuRenderer::with_upscaler_device(
+        gpu,
+        RenderTargetInfo {
+            width: SIDE,
+            height: SIDE,
+            format: choice.format,
+        },
+        RenderLimits::default(),
+        device,
+    )?;
+    let mut features = PipelineFeatures::default();
+    features.register(IdleComposite)?;
+    renderer.set_features(features)?;
+    let settings = enable(&mut renderer, choice)?;
+    let (texture, view) = target(&renderer.gpu, choice.format, SIDE);
+    for brightness in [4.0, 4.0 * settings.headroom()] {
+        scene.post = frame_of(SIDE, brightness, request).post;
+        for _ in 0..3 {
+            renderer.render_scene(&scene, &view, None)?;
+        }
+        let status = renderer.frame_generation_status();
+        assert_eq!(status.state, FrameGenerationState::Active, "{status:?}");
+        assert_eq!(renderer.generated_frame_count(), 1, "{status:?}");
+        assert!(renderer.capture_generated().is_err());
+        for generated in [false, true] {
+            if generated {
+                renderer.present_generated(0, &view)?;
+            }
+            for (region, (x, y), value) in [
+                ("scene", scene_at(SIDE), brightness),
+                ("UI", ui_at(SIDE), 0.5 * (brightness + 1.0)),
+            ] {
+                let linear = renderer.hdr_linear_texture().expect("linear HDR target");
+                let pixel = float_pixel(&renderer, linear, x, y);
+                eprintln!("{choice:?} generated={generated} {region} ({x},{y}): {pixel:?}");
+                assert!(
+                    pixel.iter().all(|&c| close(c, value, 0.02)),
+                    "expected {value}, got {pixel:?}"
+                );
+                let actual = if choice == SCRGB_CHOICE {
+                    float_pixel(&renderer, &texture, x, y)
+                } else {
+                    rgb10a2_pixel(&renderer, &texture, x, y)
+                };
+                let expected = settings.encode([value; 3]);
+                for c in 0..3 {
+                    assert!(
+                        close(actual[c], expected[c], 0.02),
+                        "channel {c}: {actual:?} vs {expected:?}"
+                    );
+                }
+            }
+        }
+    }
     Ok(())
 }

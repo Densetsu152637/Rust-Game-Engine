@@ -42,7 +42,7 @@ fn generates_real_dlss_interpolated_frame() {
         &adapter,
         &wgpu::DeviceDescriptor::default(),
         &session,
-        &[Feature::SuperResolution, Feature::FrameGeneration],
+        &[Feature::FrameGeneration],
     )
     .expect("DLSS-G-compatible Vulkan device");
     let options = FrameGenerationOptions {
@@ -50,6 +50,9 @@ fn generates_real_dlss_interpolated_frame() {
         render_size: [W, H],
         color_format: ColorFormat::Rgba8Unorm,
         hudless: false,
+        ui_alpha: false,
+        output_real: false,
+        dynamic_resolution: false,
     };
     let mut generator =
         FrameGenerator::new(&device, &queue, &session, options).expect("initialize real NGX FG");
@@ -64,6 +67,8 @@ fn generates_real_dlss_interpolated_frame() {
     let inputs = GenerationInputs {
         backbuffer: &scene.backbuffer,
         hudless: None,
+        ui_alpha: None,
+        output_real: None,
         depth: &scene.depth,
         motion: &scene.motion,
     };
@@ -230,6 +235,108 @@ fn generates_real_dlss_interpolated_frame() {
         )
         .expect_err("destroyed output must fail safely");
     assert!(error.to_string().contains("destroyed"), "{error}");
+    drop(generator);
+    check_recomposition(&device, &queue, &session, options);
+}
+
+fn check_recomposition(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    session: &SessionOptions,
+    options: FrameGenerationOptions,
+) {
+    let options = FrameGenerationOptions {
+        hudless: true,
+        ui_alpha: true,
+        output_real: true,
+        dynamic_resolution: true,
+        ..options
+    };
+    let mut generator = FrameGenerator::new(device, queue, session, options).expect("FG UIR");
+    let color = || texture(device, wgpu::TextureFormat::Rgba8Unorm);
+    let scene = Scene {
+        backbuffer: color(),
+        depth: texture(device, wgpu::TextureFormat::R32Float),
+        motion: texture(device, wgpu::TextureFormat::Rg16Float),
+        output: color(),
+    };
+    let (composited, real) = (color(), color());
+    let alpha = texture(device, wgpu::TextureFormat::R8Unorm);
+    let mut inputs = GenerationInputs {
+        backbuffer: &composited,
+        hudless: Some(&scene.backbuffer),
+        ui_alpha: Some(&alpha),
+        output_real: Some(&real),
+        depth: &scene.depth,
+        motion: &scene.motion,
+    };
+    for k in 0..3 {
+        fill(queue, &scene, bar_x(k));
+        let mut rgba = read(device, queue, &scene.backbuffer);
+        draw_hud(queue, &composited, &alpha, &mut rgba);
+        let constants = frame(k == 0, Interpolation::default());
+        let result = generator
+            .evaluate(&inputs, &constants, &scene.output)
+            .expect("UIR");
+        let real_frame = read(device, queue, &real);
+        let (_, real_x) = centroid(&real_frame).expect("real bar");
+        assert!((real_x - center(k)).abs() < 1.0);
+        if k != 0 {
+            assert_eq!(result, Generated::Presentable);
+            let generated = read(device, queue, &scene.output);
+            let (_, x) = centroid(&generated).expect("intermediate bar");
+            let midpoint = (center(k - 1) + center(k)) / 2.0;
+            assert!(
+                (x - midpoint).abs() < 1.0,
+                "UIR bar {x}, expected {midpoint}"
+            );
+            let sample = ((8 * W + 8) * 4) as usize;
+            assert!(
+                generated[sample].abs_diff(rgba[sample]) < 5,
+                "UI recomposed once"
+            );
+        }
+    }
+    let data = |format| {
+        let mut desc = descriptor_for(format);
+        desc.size.width = W / 2;
+        device.create_texture(&desc)
+    };
+    let depth = data(wgpu::TextureFormat::R32Float);
+    let motion = data(wgpu::TextureFormat::Rg16Float);
+    inputs.depth = &depth;
+    inputs.motion = &motion;
+    let mut constants = frame(false, Interpolation::default());
+    constants.not_rendering_game_frames = true;
+    generator
+        .evaluate(&inputs, &constants, &scene.output)
+        .expect("dynamic menu frame");
+}
+
+/// Half-opaque gray HUD away from the moving bar and below the centroid threshold.
+fn draw_hud(queue: &wgpu::Queue, color: &wgpu::Texture, alpha: &wgpu::Texture, rgba: &mut [u8]) {
+    let mut mask = vec![0; (W * H) as usize];
+    for y in 0..16 {
+        for x in 0..16 {
+            let index = (y * W + x) as usize;
+            mask[index] = 128;
+            for channel in &mut rgba[index * 4..index * 4 + 3] {
+                *channel = 64 + *channel / 2;
+            }
+        }
+    }
+    for (image, data, stride) in [(alpha, &mask[..], W), (color, &rgba[..], W * 4)] {
+        queue.write_texture(
+            image.as_image_copy(),
+            data,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(stride),
+                rows_per_image: Some(H),
+            },
+            image.size(),
+        );
+    }
 }
 
 fn bar_x(k: u32) -> u32 {

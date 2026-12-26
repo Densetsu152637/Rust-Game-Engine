@@ -407,17 +407,21 @@ pub fn generation_camera(
 /// GPU resources and the NGX generator (SDK builds only).
 #[cfg(feature = "dlss")]
 pub(super) mod stage {
-    /// Engine color textures are `Rgba8Unorm` (NGX's SDR format) holding
-    /// sRGB-encoded bytes: rendered and sampled through an sRGB view.
+    /// SDR uses an sRGB view over encoded bytes. HDR stays display-linear.
     pub(crate) struct ColorTarget {
         /// The color texture.
         pub texture: wgpu::Texture,
-        /// sRGB view of the texture.
+        /// Renderable and sampleable color view.
         pub view: wgpu::TextureView,
     }
     impl ColorTarget {
         /// A color target of `size` pixels.
-        pub fn new(device: &wgpu::Device, label: &str, size: [u32; 2]) -> Self {
+        fn new(
+            device: &wgpu::Device,
+            label: &str,
+            size: [u32; 2],
+            view_format: wgpu::TextureFormat,
+        ) -> Self {
             let texture = device.create_texture(&wgpu::TextureDescriptor {
                 label: Some(label),
                 size: wgpu::Extent3d {
@@ -428,15 +432,15 @@ pub(super) mod stage {
                 mip_level_count: 1,
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Rgba8Unorm,
+                format: view_format.remove_srgb_suffix(),
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT
                     | wgpu::TextureUsages::TEXTURE_BINDING
                     | wgpu::TextureUsages::COPY_SRC
                     | wgpu::TextureUsages::COPY_DST,
-                view_formats: &[wgpu::TextureFormat::Rgba8UnormSrgb],
+                view_formats: &[view_format],
             });
             let view = texture.create_view(&wgpu::TextureViewDescriptor {
-                format: Some(wgpu::TextureFormat::Rgba8UnormSrgb),
+                format: Some(view_format),
                 ..Default::default()
             });
             Self { texture, view }
@@ -474,6 +478,8 @@ pub(super) mod stage {
     pub(crate) struct FgStage {
         /// Output size in pixels.
         pub output: [u32; 2],
+        /// Format used for scene and overlay rendering.
+        pub view_format: wgpu::TextureFormat,
         /// Render size in pixels.
         pub render: [u32; 2],
         /// The NGX generator.
@@ -505,21 +511,37 @@ pub(super) mod stage {
             session: &engine_dlss::SessionOptions,
             output: [u32; 2],
             render: [u32; 2],
+            hdr: bool,
         ) -> Result<Self, String> {
             let device = context.device().clone();
+            let (color_format, view_format) = if hdr {
+                (
+                    engine_dlss::ColorFormat::Rgba16Float,
+                    crate::renderer::hdr::LINEAR_FORMAT,
+                )
+            } else {
+                (
+                    engine_dlss::ColorFormat::Rgba8Unorm,
+                    wgpu::TextureFormat::Rgba8UnormSrgb,
+                )
+            };
+            let color = |label: &str| ColorTarget::new(&device, label, output, view_format);
             let generator = engine_dlss::FrameGenerator::with_context(
                 context,
                 session,
                 engine_dlss::FrameGenerationOptions {
                     output_size: output,
                     render_size: render,
-                    color_format: engine_dlss::ColorFormat::Rgba8Unorm,
+                    color_format,
                     hudless: false,
+                    ui_alpha: false,
+                    output_real: false,
+                    dynamic_resolution: false,
                 },
             )
             .map_err(|e| format!("DLSS Frame Generation initialization failed: {e}"))?;
             let generated = (1..=3)
-                .map(|i| ColorTarget::new(&device, &format!("DLSS-G generated {i}"), output))
+                .map(|i| color(&format!("DLSS-G generated {i}")))
                 .collect();
             Ok(Self {
                 output,
@@ -527,8 +549,9 @@ pub(super) mod stage {
                 generator,
                 poisoned: false,
                 pending: false,
-                hudless: ColorTarget::new(&device, "DLSS-G HUD-less scene", output),
-                backbuffer: ColorTarget::new(&device, "DLSS-G backbuffer", output),
+                view_format,
+                hudless: color("DLSS-G HUD-less scene"),
+                backbuffer: color("DLSS-G backbuffer"),
                 generated,
                 depth: data_texture(
                     &device,
@@ -757,6 +780,7 @@ mod tests {
             runtime_dir: ".".into(),
             log_dir: ".".into(),
             frame_generation: None,
+            sr_unavailable: None,
             frame_generation_fps: None,
         }));
         let sizes = ([64, 64], [64, 64]);

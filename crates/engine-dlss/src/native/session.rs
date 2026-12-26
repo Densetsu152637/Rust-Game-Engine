@@ -104,6 +104,11 @@ impl Session {
     /// [`Error::Unavailable`] without a native feature handle and [`Error::Gpu`] when
     /// the textures cannot be created.
     pub fn with_context(context: Context, output_size: [u32; 2], quality: Quality) -> Result<Self> {
+        if context.fg_only() {
+            return Err(Error::Unavailable(
+                "Super Resolution requires an SR-capable context".into(),
+            ));
+        }
         let device = context.device();
         let queue = context.queue();
         if output_size

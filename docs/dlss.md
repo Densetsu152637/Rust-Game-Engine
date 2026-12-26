@@ -50,11 +50,11 @@ absolute existing official-plugin and log directories, output dimensions and
 quality. Never store developer machine paths or credentials in an authored
 scene. An NGX project ID is an application identity, not a secret key, and must
 be GUID-shaped (`8-4-4-4-12` hexadecimal digits); other values are rejected
-before NGX loads. The runtime directory contains `nvngx_dlss.dll` on Windows or
+before NGX loads. For Super Resolution, the runtime directory contains `nvngx_dlss.dll` on Windows or
 `libnvidia-ngx-dlss.so.310.9.16` on Linux. The Linux name is deliberately pinned
 to the SDK version this bridge was built against; a different runtime version
 needs that name updated in `native.rs` after it is validated. Frame generation
-additionally needs `nvngx_dlssg.dll` (Windows only checked;
+needs `nvngx_dlssg.dll` (Windows only checked;
 `libnvidia-ngx-dlssg.so.<ver>` on Linux is unvalidated). Missing or malformed
 files fail before native loading. This header check is not a signature check; use only trusted
 NVIDIA packages. The tested Windows runtime's Authenticode signature was valid
@@ -172,7 +172,7 @@ cargo test -p engine-dlss --features ngx-vulkan --test native_gpu -- --ignored -
 ```
 
 The FG hardware test uses the same environment variables, and `NGX_RUNTIME_DIR`
-must also contain `nvngx_dlssg.dll`. It renders a white 16-pixel bar that moves
+needs only `nvngx_dlssg.dll` on Windows. It renders a white 16-pixel bar that moves
 24 pixels per frame, then requires the following:
 
 - 2x: each generated bar's brightness centroid lies within 1 pixel of the
@@ -191,6 +191,13 @@ must also contain `nvngx_dlssg.dll`. It renders a white 16-pixel bar that moves
 ```text
 cargo test -p engine-dlss --features ngx-vulkan --test framegen_gpu -- --ignored --nocapture
 ```
+
+The RTX 5080 offscreen tests on Windows also exercised an FG-only runtime
+directory, native UI-alpha recomposition over a moving bar, real-frame
+readback and a smaller non-game depth/motion pair. The desktop test
+`frame_generation_replays_linear_hdr_once` checked both scRGB and PQ with
+a half-opacity overlay. At scene intensity 4.0, generated linear values were
+3.996 outside the overlay and 2.498 beneath it (expected 4.0 and 2.5).
 
 On 2026-10-24 the FG test passed on the RTX 5080 / driver 617.14 with the SDK's
 `nvngx_dlssg.dll` 310.9.16 (see [Frame Generation](#frame-generation)).
@@ -264,9 +271,11 @@ for FG, but the guide documents this direct NGX path.
 ### API
 
 - `FrameGenerator::new(device, queue, &SessionOptions, FrameGenerationOptions)`
-  initializes the shared NGX runtime. Its `runtime_dir` must contain both
-  `nvngx_dlss.dll` and `nvngx_dlssg.dll`, because the shared `Context` checks SR
-  availability during initialization.
+  opens `Context::for_frame_generation`. Prepare the device with
+  `create_device_for_features` and `&[Feature::FrameGeneration]`. This checks
+  only the FG runtime, extensions and availability. Creating an SR session on
+  this context fails with `Unavailable`. For both features, request both
+  extensions and use the default SR-capable `Context::new`.
 - `FrameGenerator::with_context(context, &SessionOptions, options)` adds FG to an
   existing SR context. The session options must be the ones used for the
   context. It queries NGX's FG Vulkan instance and device extension
@@ -279,10 +288,20 @@ for FG, but the guide documents this direct NGX path.
   - the output (backbuffer) size;
   - the render (depth/motion) size, no larger than the output;
   - `ColorFormat::{Rgba8Unorm, Rgba16Float}`;
-  - whether a HUD-less color is always supplied.
+  - `hudless`, `ui_alpha`, `output_real` and `dynamic_resolution`.
 
-  As the guide requires, any change (resize, render-size change) needs a new
-  generator. Dynamic resolution is disabled.
+  Set the last three flags to false for ordinary fixed-size interpolation.
+  Recreate the generator when a creation option changes. With dynamic
+  resolution enabled, `render_size` bounds the depth and motion textures.
+  Their actual sizes must match each other and can vary between frames.
+  The bridge copies the active rectangle at the origin and supplies its size
+  to NGX for both inputs.
+
+  For UI recomposition set both `hudless` and `ui_alpha`. Provide the scene,
+  the backbuffer with UI already blended, and an output-sized `R8Unorm`
+  opacity mask. Do not replay this UI after NGX. With `output_real` enabled,
+  provide a separate output-sized `COPY_DST` texture in the color format.
+  It receives the real backbuffer including any NGX diagnostic drawing.
 - `evaluate(&GenerationInputs, &GenerationFrame, &wgpu::Texture)` takes the
   caller's single-sample 2D `COPY_SRC` textures: backbuffer and HUD-less in the
   color format at output size, `R32Float` depth and `Rg16Float` motion at render
@@ -322,7 +341,9 @@ for FG, but the guide documents this direct NGX path.
 - camera position and unit basis vectors, near/far, FOV in radians and aspect;
 - projection jitter (NGX `JitterOffset`);
 - `motion_scale` (NGX `MvecScale`);
-- `reset`, inverted-depth, camera-motion-included, HDR and orthographic flags;
+- `reset`, inverted-depth, camera-motion-included, HDR and orthographic flags,
+  plus `not_rendering_game_frames` for submitted menus or cutscenes. Set
+  `hdr` only for `Rgba16Float` output.
 - the multi-frame `Interpolation { index, count }`.
 
 Motion vectors are current-to-previous screen-space motion **in pixels at the
@@ -389,9 +410,9 @@ timing or presentation, and this crate owns no swapchain. For each real frame N:
    without waiting for the rest. On `NoHistory` or `Disabled`, present only N.
 4. Set `reset` whenever the current frame's content is unrelated to the
    previous frame: camera cuts, teleports, scene loads, history invalidation,
-   and resuming after menus, pauses or cutscenes. Stop calling `evaluate` while
-   no game frames are rendered. Size, format and HUD-less changes require a new
-   generator, whose first evaluation resets automatically.
+   and resuming after menus, pauses or cutscenes. If no frames are submitted,
+   skip evaluation. Changing the output, format or resource set requires a
+   new generator, whose first evaluation resets automatically.
 5. Halve motion blur for 2x, or divide it by the multiplier for multi-frame
    generation, as the guide recommends.
 
@@ -425,7 +446,7 @@ synchronization.
 
 ### Renderer integration
 
-The desktop host now has a source-only late-presentation revision: it pins UI
+The desktop host pins UI
 before rendering, suppresses Overlay/Composite for NGX scene inputs, supplies
 UI-free backbuffer colour without a separate HUD-less input, then runs ordered
 UI and final filters on each real/generated output. Aliased output inputs use
@@ -433,10 +454,11 @@ owned scratch. Replayable UI features no longer block FG; other enabled
 presentation extensions keep a named fallback. Evaluation failure preserves
 already rendered real colour and does not advance scene history a second time.
 
-This revision's compile, CPU/GPU regressions and NGX execution are pending.
-Synthetic generated/real GPU tests use the same compositor but do not verify
-NGX image quality, synchronization or on-screen pacing. Prior camera/motion,
-reset and pacing evidence above remains evidence for the earlier integration.
+The desktop renderer uses fixed-size interpolation and replays the overlay
+itself. [HDR presentation](rendering-hdr-output.md#frame-generation) keeps
+the scene and replay in display-linear color until the surface transform.
+The offscreen tests exercise the renderer separately from native UI-alpha
+recomposition. Neither establishes on-screen pacing.
 
 ### Window timing
 
@@ -463,12 +485,6 @@ the simulation step. Use `..Default::default()` in existing config literals.
 - Reflex integration. The Vulkan low-latency extension needs device negotiation,
   a latency-enabled native swapchain and coordinated simulation/present markers.
   The current wgpu surface path does not configure these.
-- a context that does not require the SR runtime for FG-only use;
-- hardware validation of the revised replayable overlay/final-composite integration;
-- `OutputReal`, UI-alpha recomposition, `NotRenderingGameFrames`, HDR and
-  dynamic-resolution parameters (the desktop path stays `Rgba8Unorm` with
-  `hdr = false`, so HDR display output gates Frame Generation off, see
-  [rendering-hdr-output.md](rendering-hdr-output.md#frame-generation));
 - Linux runtime packaging (`libnvidia-ngx-dlssg.so.<ver>`, unvalidated);
 - image-quality validation (disocclusion, transparency, UI, camera motion).
 

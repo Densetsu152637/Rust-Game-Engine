@@ -209,11 +209,9 @@ pub struct GpuRenderer {
     hdr_status: HdrStatus,
 }
 
-/// Why frame generation is off while HDR output is active.
-const HDR_FRAME_GENERATION_REASON: &str = concat!(
-    "frame generation is unavailable while HDR output is active: its colour path is ",
-    "8-bit SDR (Rgba8Unorm, hdr flag off)"
-);
+/// HDR generation needs writable FP16 storage in addition to render targets.
+const HDR_FRAME_GENERATION_REASON: &str =
+    "HDR frame generation requires Rgba16Float storage textures";
 
 impl GpuRenderer {
     /// # Errors
@@ -387,8 +385,7 @@ impl GpuRenderer {
     /// `Rgb10a2Unorm` for PQ). From now on scene, post, sprites and UI render
     /// into an `Rgba16Float` display-linear image (`1.0` = paper white, so the
     /// UI sits at paper white) and one pass encodes it into the `target` of
-    /// each `render*` call. Frame generation is gated off while enabled (its
-    /// colour path is 8-bit SDR).
+    /// each presentation. Frame generation uses the same linear format.
     ///
     /// # Errors
     ///
@@ -403,8 +400,16 @@ impl GpuRenderer {
         self.hdr_status = output.status.clone();
         self.hdr = Some(output);
         self.info.format = hdr::LINEAR_FORMAT;
+        self.framegen.clear();
+        let formats = self
+            .gpu
+            .adapter
+            .get_texture_format_features(hdr::LINEAR_FORMAT);
+        let writable = formats
+            .allowed_usages
+            .contains(wgpu::TextureUsages::STORAGE_BINDING);
         self.framegen
-            .set_output_gate(Some(HDR_FRAME_GENERATION_REASON.to_owned()));
+            .set_output_gate((!writable).then(|| HDR_FRAME_GENERATION_REASON.to_owned()));
         self.gpu.check_errors().map_err(Error::external)
     }
 
@@ -412,6 +417,7 @@ impl GpuRenderer {
     pub fn disable_hdr_output(&mut self) {
         if let Some(output) = self.hdr.take() {
             self.info.format = output.present_format;
+            self.framegen.clear();
             self.framegen.set_output_gate(None);
             self.hdr_status = HdrStatus::default();
         }

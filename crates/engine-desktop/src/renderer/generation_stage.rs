@@ -3,7 +3,7 @@
 //! composite the UI over every presentable image.
 
 use super::super_resolution::SuperResolveOptions;
-use super::upscale::dlss_stage::DlssStage;
+use super::upscale::dlss_stage::{CompositeDraw, DlssStage};
 use super::{
     GpuRenderer, PresentationOutput, RenderStats, UpscaleOwner, auto_temporal_framegen_reason,
     camera_matrix, framegen, scene3d, sprite,
@@ -115,8 +115,10 @@ impl GpuRenderer {
 
         let count = request.multiplier - 1;
         let jitter = framegen::generation_jitter(jitter, render);
-        let generation = generation_frame(camera, &view, jitter, count);
-        let (presentable, failure) = self.interpolate(frame, world, generation, &mut stats)?;
+        let mut generation = generation_frame(camera, &view, jitter, count);
+        generation.hdr = self.hdr_frame;
+        let (presentable, failure) =
+            self.interpolate(stage, frame, world, generation, &mut stats)?;
         let (success, ui_stats) = self.present_generation_source(
             frame,
             world,
@@ -144,12 +146,19 @@ impl GpuRenderer {
     /// the GPU works. Only confirmed slots reach the generated overlay pass.
     fn interpolate(
         &mut self,
+        stage: &mut DlssStage,
         frame: &SceneRenderFrame,
         world: Option<&World>,
         generation: engine_dlss::GenerationFrame,
         stats: &mut RenderStats,
     ) -> Result<(Vec<usize>, Option<String>)> {
         let fg = self.framegen.stage.as_mut().context("missing generator")?;
+        // Keep four display peaks of headroom for the final highlight rolloff.
+        // The real frame always uses the original, unscaled HUD-less image.
+        let range = self.hdr.as_ref().map(|hdr| 4.0 * hdr.settings.headroom());
+        if let Some(range) = range {
+            scale_hdr(&self.gpu, stage, fg, None, range);
+        }
         let submitted = submit_pair(fg, generation);
         let start = std::time::Instant::now();
         self.framegen.submitted = Some(start);
@@ -157,7 +166,7 @@ impl GpuRenderer {
         let size = fg.output;
         let target = OutputTarget {
             view: fg.backbuffer.view.clone(),
-            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            format: fg.view_format,
             size,
             viewport: Viewport::full(size),
         };
@@ -172,7 +181,14 @@ impl GpuRenderer {
         sprite::add_stats(stats, self.composite_presentations(frame, &[real], world)?);
         let fg = self.framegen.stage.as_mut().context("missing generator")?;
         match submitted.and_then(|()| finish_pair(fg, deadline)) {
-            Ok(slots) => Ok((slots, None)),
+            Ok(slots) => {
+                if let Some(range) = range {
+                    for &slot in &slots {
+                        scale_hdr(&self.gpu, stage, fg, Some(slot), range);
+                    }
+                }
+                Ok((slots, None))
+            }
             Err(error) => {
                 fg.poisoned = true;
                 Ok((Vec::new(), Some(error)))
@@ -229,7 +245,8 @@ impl GpuRenderer {
             return Some(false);
         }
         self.framegen.stage = None;
-        match framegen::stage::FgStage::new(context, session_options, output, render) {
+        let hdr = self.hdr_frame;
+        match framegen::stage::FgStage::new(context, session_options, output, render, hdr) {
             Ok(fg) => {
                 self.framegen.stage = Some(fg);
                 Some(true)
@@ -300,7 +317,7 @@ impl GpuRenderer {
         let fg = self.framegen.stage.as_ref().expect("generator");
         let hudless = OutputTarget {
             view: fg.hudless.view.clone(),
-            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            format: fg.view_format,
             size: output,
             viewport: Viewport::full(output),
         };
@@ -448,7 +465,7 @@ impl GpuRenderer {
             .cloned()
             .map(|view| OutputTarget {
                 view,
-                format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                format: fg.view_format,
                 size: output,
                 viewport: Viewport::full(output),
             })
@@ -490,9 +507,47 @@ fn generation_frame(
         depth_inverted: false,
         camera_motion_included: true,
         hdr: false,
+        not_rendering_game_frames: false,
         orthographic: matches!(camera.camera.projection, Projection3D::Orthographic { .. }),
         interpolation: engine_dlss::Interpolation { index: 1, count },
     }
+}
+
+/// Keep the FP16 signal linear but normalized across the NGX boundary.
+/// Before submission the backbuffer is scratch. Once real composition has
+/// been queued, the HUD-less target can be reused for each generated slot.
+fn scale_hdr(
+    gpu: &GpuContext,
+    stage: &mut DlssStage,
+    fg: &framegen::stage::FgStage,
+    slot: Option<usize>,
+    range: f32,
+) {
+    let (scene, target, gain) = match slot {
+        None => (&fg.hudless, &fg.backbuffer, range.recip()),
+        Some(i) => (&fg.generated[i], &fg.hudless, range),
+    };
+    let mut encoder = gpu.device.create_command_encoder(&Default::default());
+    stage.encode_composite(
+        &gpu.device,
+        &gpu.queue,
+        &mut encoder,
+        &CompositeDraw {
+            scene: &scene.view,
+            target: &target.view,
+            format: fg.view_format,
+            viewport: [0, 0, fg.output[0], fg.output[1]],
+            gain,
+        },
+    );
+    if slot.is_some() {
+        encoder.copy_texture_to_texture(
+            target.texture.as_image_copy(),
+            scene.texture.as_image_copy(),
+            scene.texture.size(),
+        );
+    }
+    gpu.queue.submit([encoder.finish()]);
 }
 
 /// Stage the same real frame once for all interpolation indices.
@@ -501,8 +556,14 @@ fn submit_pair(
     frame: engine_dlss::GenerationFrame,
 ) -> Result<(), String> {
     let inputs = engine_dlss::GenerationInputs {
-        backbuffer: &fg.hudless.texture,
+        backbuffer: if frame.hdr {
+            &fg.backbuffer.texture
+        } else {
+            &fg.hudless.texture
+        },
         hudless: None,
+        ui_alpha: None,
+        output_real: None,
         depth: &fg.depth.0,
         motion: &fg.motion.0,
     };

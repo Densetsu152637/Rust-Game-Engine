@@ -8,7 +8,7 @@ pub use context::Context;
 pub use device::{create_device, create_device_for_features};
 pub use session::Session;
 
-use crate::{Error, Result, SessionOptions};
+use crate::{Error, Feature, Result, SessionOptions};
 use ash::vk;
 use std::{
     ffi::{c_char, c_void},
@@ -53,6 +53,7 @@ unsafe extern "C" {
         count: *mut u32,
     ) -> u32;
     fn engine_ngx_open(
+        fg_only: u32,
         instance: u64,
         physical: u64,
         device: u64,
@@ -103,7 +104,7 @@ fn check(operation: &'static str, code: u32) -> Result<()> {
         Err(Error::Native { operation, code })
     }
 }
-fn validate_options(options: &SessionOptions, maximum: u32) -> Result<()> {
+fn validate_options(options: &SessionOptions, maximum: u32, features: &[Feature]) -> Result<()> {
     if !crate::is_project_id(&options.project_id)
         || options
             .output_size
@@ -120,6 +121,15 @@ fn validate_options(options: &SessionOptions, maximum: u32) -> Result<()> {
                 "DLSS directory must be absolute and exist: {}",
                 path.display()
             )));
+        }
+    }
+    if features.is_empty() {
+        return Err(Error::InvalidInput("no DLSS features requested".into()));
+    }
+    if features.contains(&Feature::FrameGeneration) {
+        crate::framegen::native::setup::validate_runtime(&options.runtime_dir)?;
+        if features.iter().all(|f| *f == Feature::FrameGeneration) {
+            return Ok(());
         }
     }
     let name = if cfg!(windows) {
@@ -182,14 +192,31 @@ mod tests {
             quality: Quality::Quality,
         };
         assert!(matches!(
-            validate_options(&options, 4096),
+            validate_options(&options, 4096, &[Feature::SuperResolution]),
             Err(Error::InvalidInput(_))
         ));
         options.output_size = [512, 512];
         assert!(matches!(
-            validate_options(&options, 4096),
+            validate_options(&options, 4096, &[Feature::SuperResolution]),
             Err(Error::Unavailable(_))
         ));
+        assert!(matches!(
+            validate_options(&options, 4096, &[]),
+            Err(Error::InvalidInput(_))
+        ));
+        let fg = [Feature::FrameGeneration];
+        if cfg!(windows) {
+            let library = folder.join("nvngx_dlssg.dll");
+            assert!(matches!(
+                validate_options(&options, 4096, &fg),
+                Err(Error::Unavailable(_))
+            ));
+            std::fs::write(&library, b"MZ").expect("test FG header");
+            validate_options(&options, 4096, &fg).expect("FG alone needs no SR");
+            std::fs::remove_file(library).expect("remove FG header");
+        } else {
+            validate_options(&options, 4096, &fg).expect("Linux defers FG to NGX");
+        }
         let name = if cfg!(windows) {
             "nvngx_dlss.dll"
         } else {
@@ -198,7 +225,7 @@ mod tests {
         let library = folder.join(name);
         std::fs::write(&library, b"not a native library").expect("test library");
         assert!(matches!(
-            validate_options(&options, 4096),
+            validate_options(&options, 4096, &[Feature::SuperResolution]),
             Err(Error::InvalidInput(_))
         ));
         std::fs::remove_file(library).expect("remove test library");

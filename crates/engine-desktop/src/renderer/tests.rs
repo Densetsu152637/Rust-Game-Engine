@@ -22,7 +22,7 @@ fn auto_temporal_framegen_reason_is_one_line_with_single_spaces() {
 #[test]
 fn the_hdr_frame_generation_reason_has_single_spaces() {
     assert!(!HDR_FRAME_GENERATION_REASON.contains("  "));
-    assert!(HDR_FRAME_GENERATION_REASON.contains("path is 8-bit SDR"));
+    assert!(HDR_FRAME_GENERATION_REASON.contains("Rgba16Float storage"));
 }
 
 #[test]
