@@ -1,7 +1,7 @@
 # Desktop Ray Reconstruction
 
 Set `DlssConfig.ray_reconstruction` to `true` before device creation. Use the
-[DLSS build setup](dlss.md) and the official DLSSD runtime. Request
+[DLSS build setup](dlss.md) and the [official DLSSD runtime](dlss-rr.md). Request
 `UpscalerMode::DlssSr` or `AutoTemporal` with the desired quality, and enable
 hardware ray tracing on the first frame. The host config defaults to false.
 Existing Rust literals can use `..Default::default()` for the new field.
@@ -31,7 +31,7 @@ native temporal resolve for `AutoTemporal`.
 ## Hardware check
 
 With the official SDK, runtime and a Vulkan ray-query GPU, run the following
-opt-in check (unverified here).
+opt-in check.
 
 ```sh
 cargo test -p engine-desktop --features dlss --test ray_tracing reconstructs_rt_lighting -- --ignored --nocapture
