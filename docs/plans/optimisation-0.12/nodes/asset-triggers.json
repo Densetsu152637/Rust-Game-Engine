@@ -1,0 +1,35 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "asset-triggers",
+      "text": "Expose request, readiness, failure, cancel and release for native calls and authored event bindings with validated IDs. Promote existing work, pin until the last requester releases and enforce limits."
+    },
+    {
+      "done": false,
+      "origin": "asset-triggers",
+      "text": "Exercise encounter, doorway and cutscene requests across scenes and cells. GPU readiness requires completed upload. Verify duplicates, missing IDs, pressure and stale completions."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "asset-audio",
+    "gpu-meshes"
+  ],
+  "group": "assets",
+  "id": "asset-triggers",
+  "issues": [],
+  "kind": "pr",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "paths": [
+    "crates/engine-project/src/runtime/events.rs"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "Force asset groups from gameplay and native events"
+}

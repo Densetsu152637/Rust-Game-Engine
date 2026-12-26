@@ -1,0 +1,34 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "asset-pack",
+      "text": "Package static textures by mip and mesh buffers by range with version, bounds, format, digest and metadata. Support local and mounted references."
+    },
+    {
+      "done": false,
+      "origin": "asset-pack",
+      "text": "Round-trip against original loaders including row alignment, large payloads and LODs. Reject corruption, stale data and invalid ranges before allocation."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "asset-release"
+  ],
+  "group": "assets",
+  "id": "asset-pack",
+  "issues": [],
+  "kind": "pr",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "paths": [
+    "crates/engine-assets/src"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "Cook range-readable graphics payloads for streaming"
+}

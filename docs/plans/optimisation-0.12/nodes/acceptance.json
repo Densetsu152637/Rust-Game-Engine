@@ -19,6 +19,11 @@
       "done": false,
       "origin": "acceptance",
       "text": "Publish the same support limits, quality presets, fallback diagnostics and default-compatibility checks for world streaming as for the original six workloads. Verify the release evidence covers all seven."
+    },
+    {
+      "done": false,
+      "origin": "acceptance",
+      "text": "Apply the default streaming exception in release.md to earlier compatibility checks. Validate both destinations, stalled transfers and priority I/O under simultaneous workloads."
     }
   ],
   "aliases": [],
@@ -26,6 +31,7 @@
   "depends": [
     "acoustic-buffers",
     "asset-release",
+    "asset-triggers",
     "boss-lod",
     "caustics",
     "flow-fields",
@@ -38,6 +44,7 @@
     "motion-history",
     "player-controls",
     "reflection-search",
+    "runtime-io",
     "save-slots",
     "shadow-culling",
     "swarm-extraction",

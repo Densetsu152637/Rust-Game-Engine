@@ -4,10 +4,20 @@
 
 ## Release goals
 
-- Ship the seven workloads below as optional, independently selectable features on train/v0.12.0 after v0.11.0. Existing scenes load with their previous defaults. Report unsupported capabilities and keep a tested fallback for each accelerated path.
+- Ship the seven workloads below as optional, independently selectable features on train/v0.12.0 after v0.11.0. Preserve scene defaults except for runtime asset streaming as specified below. Report unsupported capabilities and keep a tested fallback for each accelerated path.
 - Deliver the fourteen recommendations from the initial review, including controller selection, output selection, safe slot deletion, accessible selection, translation checks, graph creation and diagnostics, JPEG import, macOS bundle identifiers, interpolation, profiling, flow fields, motion history and shadow optimisation.
 - Make every performance claim reproducible. Report a win only where repeated measurements separate it from variation. Keep a slower or inconclusive experiment out of automatic selection. Publish limitations and the actual conditions tested.
 - Keep gameplay state independent of visual detail and preserve hard resource limits. Every change includes an automated correctness regression. The final comparison covers individual workloads and their interaction.
+
+## Runtime asset streaming
+
+This amendment supersedes earlier opt-in defaults for streaming. Games request assets on demand. Keep explicit eager compatibility and full validation for authoring and packaging. No voxel format is assumed. Each asset node adds regression tests to the hosted workspace suite and documents its switches and limits.
+
+Use persistent bounded I/O workers for gameplay disk access, including reads before CPU affinity configuration. Respect the configured engine-cpu pools. Keep device submission, gameplay mutations and audio callbacks on their owners. Reserve urgent capacity for visible content, audio and forced loads. Apply backpressure before allocation and prevent starvation of background jobs.
+
+A graphics payload has one steady-state owner. Transfer cooked ranges to GPU storage and release CPU copies, including snapshots. Demote to the RAM cache by asynchronous readback before retiring GPU storage when caching is enabled and capacity permits. Restore from cache first. Discard on final release or cache exhaustion when a backing source exists. Keep gameplay data, music and other CPU consumers in RAM. Acoustic geometry can be a distinct graphics resource. Count metadata, source decoding, staging and queued allocations separately. Document any formats that require full decode.
+
+Prefer a verified direct storage path when available. The portable wgpu path stages bounded ranges. Size outstanding bytes using observed throughput and completion latency with a conservative start and a hard global cap. Never describe staging as physical RAM bypass. Report device and backend limitations, including shared memory. Verify pressure, priority, transfer failures, cancellation, generation changes and restoration against representative assets larger than the window.
 
 ## Fixtures and decisions
 

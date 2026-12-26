@@ -1,0 +1,34 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "io-workers",
+      "text": "Bound queue, concurrency and bytes before work begins. Reuse workers, reserve urgent capacity, prevent starvation and handle cancellation, failure and shutdown without hanging."
+    },
+    {
+      "done": false,
+      "origin": "io-workers",
+      "text": "Route world reads and cache operations through reusable workers. Compare cold and warm priority delay and prove saturation never blocks a frame or spawns per request."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "world-workers"
+  ],
+  "group": "assets",
+  "id": "io-workers",
+  "issues": [],
+  "kind": "pr",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "paths": [
+    "crates/engine-cpu/src/pools.rs"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "Schedule runtime disk work on persistent priority workers"
+}
