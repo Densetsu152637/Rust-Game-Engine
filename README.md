@@ -227,4 +227,4 @@ scheduling model are in [Architecture](docs/architecture.md).
 
 ## License
 
-MIT + No AI License; see [LICENSE](LICENSE).
+AGPL + No AI License; see [LICENSE](LICENSE).
