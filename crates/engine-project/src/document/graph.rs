@@ -70,7 +70,9 @@ fn publish(project: &Project, asset: &Asset, expected: blake3::Hash, after: &[u8
         return Err(Error::new("graph.manifest", "Manifest is not writable"));
     }
     let candidate = staged(&project.root, after)?;
-    candidate.as_file().set_permissions(metadata.permissions())?;
+    candidate
+        .as_file()
+        .set_permissions(metadata.permissions())?;
     let bytes = serde_json::to_vec_pretty(&serde_json::json!({
         "version": 1,
         "kind": "behavior_tree",
