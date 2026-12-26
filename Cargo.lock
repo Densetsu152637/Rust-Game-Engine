@@ -1606,6 +1606,7 @@ dependencies = [
  "bytemuck",
  "engine-audio",
  "engine-bvh",
+ "engine-replay",
  "serde",
  "serde_json",
 ]

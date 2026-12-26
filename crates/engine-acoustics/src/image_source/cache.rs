@@ -32,7 +32,7 @@ impl ReflectionCache {
 
     /// Retained bytes including the inline slot, excluding allocator overhead.
     pub fn retained_bytes(&self) -> usize {
-        size_of_val(self) + size_of_val(&*self.planes) + size_of_val(&*self.triples)
+        size_of_val(self) + size_of_val(self.planes.as_ref()) + size_of_val(self.triples.as_ref())
     }
 
     /// Return the same ordered paths as [`super::image_sources`]. World edits,
