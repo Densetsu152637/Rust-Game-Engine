@@ -27,13 +27,15 @@
     "crates/engine-desktop/src/window.rs",
     "docs/rendering3d.md"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#206"
+  ],
   "repos": [
     "Densetsu152637/Rust-Game-Engine"
   ],
   "security": false,
   "securityReason": "",
   "size": "minor-set",
-  "status": "pending",
+  "status": "in review",
   "title": "vsync as a runtime setting"
 }

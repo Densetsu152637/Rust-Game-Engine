@@ -14,7 +14,8 @@
   "aliases": [],
   "blockedReason": "no NVIDIA neural-rendering SDK or runtime access; user confirmed 2026-10-24",
   "depends": [
-    "dlss-linux-iq-validation"
+    "dlss-linux-iq-validation",
+    "dlss-ray-reconstruction"
   ],
   "group": "dlss-completion",
   "id": "dlss5-neural",
