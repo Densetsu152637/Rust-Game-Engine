@@ -40,6 +40,30 @@ fn select(range: TextSelection) -> ActionRequest {
 }
 
 #[test]
+fn only_tree_updates_reference_synthetic_text_runs() {
+    let (ui, _) = field("é\n🦀", false);
+    let tree = ui.accessibility_tree().unwrap();
+    let standalone = access_node(tree.find("hud", "name").unwrap(), tree);
+    assert_eq!(standalone.value(), Some("é\n🦀"));
+    assert!(standalone.children().is_empty());
+    assert!(standalone.text_selection().is_none());
+    assert!(!standalone.supports_action(Action::SetTextSelection));
+
+    let update = access_tree_update(&tree.diff(None), tree, &window(), false);
+    let input = find(&update, name());
+    assert_eq!(input.children().len(), 2);
+    for child in input.children() {
+        assert_eq!(find(&update, *child).role(), Role::TextRun);
+    }
+    let range = input.text_selection().unwrap();
+    for endpoint in [range.anchor, range.focus] {
+        assert!(input.children().contains(&endpoint.node));
+        let run = find(&update, endpoint.node);
+        assert!(endpoint.character_index <= run.character_lengths().len());
+    }
+}
+
+#[test]
 fn backward_multibyte_selection_round_trips_without_replacing_text() {
     let (mut ui, mut roots) = field("Aé🦀Z", false);
     let before = ui.accessibility_tree().unwrap().clone();

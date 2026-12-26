@@ -59,6 +59,9 @@ pub(super) fn append_runs(node: &AccessNode, parent: &mut Node, nodes: &mut Vec<
     let Some((anchor, caret)) = node.text_selection else {
         return;
     };
+    if node.actions.contains(&AccessAction::SetTextSelection) {
+        parent.add_action(Action::SetTextSelection);
+    }
     let mut fixed = None;
     let mut moving = None;
     for run in runs(node) {

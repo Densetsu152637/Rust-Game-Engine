@@ -88,13 +88,8 @@ fn access_action(action: AccessAction) -> Action {
 
 /// One neutral node as an AccessKit node. `tree` supplies the set size that
 /// AccessKit stores on the container of list items, tabs and options.
+/// Only [`access_tree_update`] emits text runs and their selection references.
 pub fn access_node(node: &AccessNode, tree: &AccessTree) -> Node {
-    let mut out = widget_node(node, tree);
-    selection::append_runs(node, &mut out, &mut Vec::new());
-    out
-}
-
-fn widget_node(node: &AccessNode, tree: &AccessTree) -> Node {
     // An unnamed group is a layout container, which assistive technology skips.
     let role = match (node.role, &node.name) {
         (AccessRole::Group, None) => Role::GenericContainer,
@@ -160,7 +155,9 @@ fn widget_node(node: &AccessNode, tree: &AccessTree) -> Node {
         out.set_clips_children();
     }
     for action in &node.actions {
-        out.add_action(access_action(*action));
+        if *action != AccessAction::SetTextSelection {
+            out.add_action(access_action(*action));
+        }
     }
     if node.live != AccessLive::Off {
         out.set_live(match node.live {
@@ -231,7 +228,7 @@ pub fn access_tree_update(
 ) -> TreeUpdate {
     let mut nodes = Vec::with_capacity(update.nodes.len());
     for n in &update.nodes {
-        let mut parent = widget_node(n, tree);
+        let mut parent = access_node(n, tree);
         selection::append_runs(n, &mut parent, &mut nodes);
         nodes.push((access_node_id(&n.id), parent));
     }
