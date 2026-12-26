@@ -1,23 +1,18 @@
 name: CI
 
-# Fast-feedback jobs run for every pull request; expensive jobs, and the slow steps of
-# the lint job, are skipped for pull requests into train/* (see below). The jobs are not path
-# filtered, so required checks cannot be left Pending.
+# Fast checks always run. Only a main push with matching full train proof can
+# reuse the expensive jobs. Missing proof or an API error means full coverage.
 #
 # Release trains (docs/testing.md#release-trains): a pull request whose base branch
 # starts with `train/` runs only the fast-feedback jobs (lint, workspace-check,
-# wasm-portable-check, supply-chain). Every job guarded by
-# `if: ${{ github.event_name != 'pull_request' || !startsWith(github.base_ref, 'train/') }}`
-# is the expensive set; it is skipped for train-base pull requests and runs for pull
-# requests to main and for pushes to main.
+# wasm-portable-check, supply-chain). PRs to main always run the full suite.
 # The lint job runs for every pull request, but some of its steps carry the same
 # condition. For train-base pull requests:
 #   run:     cargo fmt (workspace and example crates), cargo clippy (workspace),
 #            x86-64-v3 baseline guard
 #   skipped: example-crate clippy, game template check, Steam clippy, build and facade
 #            check, default-features steamworks check
-# Its rust-cache is saved only from refs/heads/main, where every step runs, so a
-# shorter train-base run cannot replace the cache with a partial one.
+# Only full main runs save the lint cache.
 # A skipped required check counts as passed. test-count-gate also requires success()
 # of its needed jobs, so it is skipped rather than failed when they are skipped.
 on:
@@ -61,8 +56,43 @@ env:
   MINIMUM_PASSED_TESTS_MACOS: "6000"
 
 jobs:
+  scope:
+    name: Resolve CI coverage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      tree: ${{ steps.tree.outputs.tree }}
+      reuse: ${{ steps.verify.outcome == 'success' && steps.verify.outputs.reuse == 'true' }}
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        id: checkout
+        continue-on-error: ${{ github.event_name == 'push' }}
+        with:
+          persist-credentials: false
+      - name: Identify checked-out source
+        id: tree
+        if: steps.checkout.outcome == 'success'
+        continue-on-error: ${{ github.event_name == 'push' }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          tree=$(git rev-parse 'HEAD^{tree}')
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+      - name: Verify merged train using GitHub records
+        id: verify
+        if: github.event_name == 'push' && github.run_attempt == '1' && steps.tree.outcome == 'success'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHECKOUT_TREE: ${{ steps.tree.outputs.tree }}
+        run: python3 scripts/ci/train_coverage.py
+
   lint:
     name: Format and Clippy (Windows)
+    needs: scope
     runs-on: windows-2025-vs2026
     # Each standalone example crate compiles its own dependency graph.
     timeout-minutes: 60
@@ -91,7 +121,7 @@ jobs:
             examples/native-extension
             examples/programmable-world
             assets/scripts/moving_entity
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && needs.scope.outputs.reuse != 'true' }}
       - name: Disk space (before build)
         if: ${{ always() }}
         run: df -h
@@ -111,30 +141,30 @@ jobs:
       - name: x86-64-v3 baseline guard
         run: cargo test -p engine-cpu --lib --locked baseline_is_x86_64_v3
       - name: cargo clippy (standalone example crates)
-        if: ${{ github.event_name != 'pull_request' || !startsWith(github.base_ref, 'train/') }}
+        if: ${{ !startsWith(github.base_ref, 'train/') && (needs.scope.outputs.reuse != 'true' || github.run_attempt != '1') }}
         run: |
           for crate in examples/desktop-2d examples/first-project examples/native-extension examples/programmable-world assets/scripts/moving_entity; do
             cargo clippy --manifest-path "$crate/Cargo.toml" --all-targets -- -D warnings
           done
       # Compiles the whole template, including src/main.rs, against this checkout.
       - name: cargo check (game template)
-        if: ${{ github.event_name != 'pull_request' || !startsWith(github.base_ref, 'train/') }}
+        if: ${{ !startsWith(github.base_ref, 'train/') && (needs.scope.outputs.reuse != 'true' || github.run_attempt != '1') }}
         run: bash scripts/ci/check-template.sh
       # The Steam variant is opt-in (docs/steam.md). The Linux and macOS test jobs run
       # the same four steps.
       - name: cargo clippy (Steam feature)
-        if: ${{ github.event_name != 'pull_request' || !startsWith(github.base_ref, 'train/') }}
+        if: ${{ !startsWith(github.base_ref, 'train/') && (needs.scope.outputs.reuse != 'true' || github.run_attempt != '1') }}
         run: cargo clippy -p engine-steam --features steam,online --all-targets --locked -- -D warnings
       - name: cargo build (Steam feature)
-        if: ${{ github.event_name != 'pull_request' || !startsWith(github.base_ref, 'train/') }}
+        if: ${{ !startsWith(github.base_ref, 'train/') && (needs.scope.outputs.reuse != 'true' || github.run_attempt != '1') }}
         run: cargo build -p engine-steam --features steam --all-targets --locked
       - name: cargo check (facade Steam feature)
-        if: ${{ github.event_name != 'pull_request' || !startsWith(github.base_ref, 'train/') }}
+        if: ${{ !startsWith(github.base_ref, 'train/') && (needs.scope.outputs.reuse != 'true' || github.run_attempt != '1') }}
         run: cargo check -p engine --features steam --locked
       # A default build must not contain steamworks. The tree is captured first so a
       # cargo failure fails the step; only grep's exit 1 on zero matches is tolerated.
       - name: Default features exclude steamworks
-        if: ${{ github.event_name != 'pull_request' || !startsWith(github.base_ref, 'train/') }}
+        if: ${{ !startsWith(github.base_ref, 'train/') && (needs.scope.outputs.reuse != 'true' || github.run_attempt != '1') }}
         run: |
           tree=$(cargo tree -p engine -p engine-desktop -p engine-mcp -p engine-tooling -e normal --locked)
           count=$(printf '%s\n' "$tree" | grep -c steamworks || true)
@@ -153,7 +183,8 @@ jobs:
   # baseline_is_x86_64_v3.
   workspace-tests:
     name: Workspace tests (Windows)
-    if: ${{ github.event_name != 'pull_request' || !startsWith(github.base_ref, 'train/') }}
+    needs: scope
+    if: ${{ !startsWith(github.base_ref, 'train/') && (needs.scope.outputs.reuse != 'true' || github.run_attempt != '1') }}
     runs-on: windows-2025-vs2026
     timeout-minutes: 90
     steps:
@@ -213,7 +244,8 @@ jobs:
   # Cargo.lock, so these jobs resolve dependencies without --locked.
   example-tests:
     name: Example tests (${{ matrix.name }})
-    if: ${{ github.event_name != 'pull_request' || !startsWith(github.base_ref, 'train/') }}
+    needs: scope
+    if: ${{ !startsWith(github.base_ref, 'train/') && (needs.scope.outputs.reuse != 'true' || github.run_attempt != '1') }}
     runs-on: windows-2025-vs2026
     timeout-minutes: 60
     strategy:
@@ -289,11 +321,11 @@ jobs:
 
   test-count-gate:
     name: Test count gate
-    needs: [workspace-tests, example-tests, linux-tests, macos-tests]
+    needs: [scope, workspace-tests, example-tests, linux-tests, macos-tests]
     # success() is explicit because a custom if without a status function would not
     # carry the implicit one. A skipped dependency (a train-base pull request) must
     # skip this gate, never make it fail or run on partial counts.
-    if: ${{ success() && (github.event_name != 'pull_request' || !startsWith(github.base_ref, 'train/')) }}
+    if: ${{ success() && !startsWith(github.base_ref, 'train/') && (needs.scope.outputs.reuse != 'true' || github.run_attempt != '1') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -351,6 +383,8 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Check train coverage decision
+        run: python3 scripts/ci/train_coverage_test.py
       - name: Re-export guard self-test
         run: bash scripts/ci/check-anyhow-reexport.sh --self-test
       - name: Re-export guard
@@ -370,7 +404,8 @@ jobs:
   # (udev) and window-system development libraries the desktop crates link.
   linux-tests:
     name: Workspace tests (Linux)
-    if: ${{ github.event_name != 'pull_request' || !startsWith(github.base_ref, 'train/') }}
+    needs: scope
+    if: ${{ !startsWith(github.base_ref, 'train/') && (needs.scope.outputs.reuse != 'true' || github.run_attempt != '1') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -489,7 +524,8 @@ jobs:
   #   https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
   appimage:
     name: AppImage (Linux)
-    if: ${{ github.event_name != 'pull_request' || !startsWith(github.base_ref, 'train/') }}
+    needs: scope
+    if: ${{ !startsWith(github.base_ref, 'train/') && (needs.scope.outputs.reuse != 'true' || github.run_attempt != '1') }}
     runs-on: ubuntu-22.04
     timeout-minutes: 60
     steps:
@@ -553,7 +589,8 @@ jobs:
 
   macos-tests:
     name: Workspace tests (macOS)
-    if: ${{ github.event_name != 'pull_request' || !startsWith(github.base_ref, 'train/') }}
+    needs: scope
+    if: ${{ !startsWith(github.base_ref, 'train/') && (needs.scope.outputs.reuse != 'true' || github.run_attempt != '1') }}
     runs-on: macos-26
     # The slowest passing run took 54 minutes. This job runs cold in practice (the
     # repository's 10 GB cache quota evicts its rust-cache), so keep at least 50%
@@ -627,7 +664,8 @@ jobs:
   # lipo, codesign and the bundle itself. Not part of the test-count gate.
   macos-app:
     name: App bundle (macOS)
-    if: ${{ github.event_name != 'pull_request' || !startsWith(github.base_ref, 'train/') }}
+    needs: scope
+    if: ${{ !startsWith(github.base_ref, 'train/') && (needs.scope.outputs.reuse != 'true' || github.run_attempt != '1') }}
     runs-on: macos-26
     timeout-minutes: 60
     steps:
@@ -724,3 +762,29 @@ jobs:
         run: cargo deny --version 2>/dev/null | grep -qx "cargo-deny 0.20.2" || cargo install --locked --force cargo-deny --version 0.20.2
       - name: cargo deny check
         run: cargo deny --locked check
+
+  train-proof:
+    name: Full train proof PR ${{ github.event.pull_request.number }} tree ${{ needs.scope.outputs.tree }}
+    if: >-
+      success() && github.event_name == 'pull_request' &&
+      github.base_ref == 'main' && startsWith(github.head_ref, 'train/') &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      needs.scope.outputs.tree != ''
+    needs:
+      - scope
+      - lint
+      - workspace-tests
+      - example-tests
+      - linux-tests
+      - macos-tests
+      - test-count-gate
+      - appimage
+      - macos-app
+      - workspace-check
+      - wasm-portable-check
+      - supply-chain
+    runs-on: ubuntu-24.04
+    permissions: {}
+    timeout-minutes: 2
+    steps:
+      - run: echo 'Full train coverage completed for this checkout.'

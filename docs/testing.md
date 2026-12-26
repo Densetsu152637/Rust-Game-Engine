@@ -262,7 +262,7 @@ the existence of a CI job as a passed run.
 `.github/workflows/ci.yml` runs on pull requests and pushes to `main` (pull requests
 whose base is a `train/*` branch run a subset, see [release trains](#release-trains)),
 with
-`contents: read` permission, concurrency cancellation for superseded pull request
+`contents: read` by default, concurrency cancellation for superseded pull request
 runs, pinned action SHAs and the toolchain installed from `rust-toolchain.toml` by
 `scripts/ci/install-toolchain.sh`. Jobs:
 
@@ -306,16 +306,32 @@ set runs for those changes.
 - The pull request from `train/<version>` into `main` runs the full workflow, exactly
   as any pull request to `main`. Its result is the gate for merging the train, so
   merge it only once that run is green.
-- Pushes to `main` run the full workflow. Pushes to `train/*` branches do not start
-  CI by themselves; the train pull request covers them.
+- Pushes to `main` run the full workflow unless CI verifies the exact train
+  merge described below. Pushes to `train/*` branches do not start CI by themselves.
 - The test-count gate runs only with the jobs it needs. When they are skipped it is
   skipped too, not failed.
 
-The workflow decides this per job with the condition
-`github.event_name != 'pull_request' || !startsWith(github.base_ref, 'train/')`.
-Adding a new expensive job or slow lint step means adding the same condition; a fast one
-needs none. The lint job's Cargo cache is saved only on `refs/heads/main`, where every step
-runs, so a shorter node run restores that cache and never overwrites it.
+**Reusing a full train run.** Resolve CI coverage records the checked-out Git
+tree, including workflow files, lockfiles and toolchain pins. On a same-repository
+train PR to main, a final proof job depends on all CI jobs and names the PR number
+and tested tree. It has no token permissions.
+
+On the initial push to main, the coverage job uses read-only Actions and pull
+request permissions. [The guard](../scripts/ci/train_coverage.py) requires one
+merged train PR matching the push commit and previous main tip. It checks the
+latest matching `ci.yml` pull request run for the same repository, branch and
+head SHA. The run and all its jobs must have succeeded, including the proof
+for that PR and the pushed tree. No PR description, log or artifact is used.
+
+A match skips only the expensive jobs and slow lint steps. Workspace lint,
+Linux workspace checks, WebAssembly compilation and a fresh supply-chain
+check still run. Direct pushes, changed trees, reruns, missing records and API
+errors retain full coverage. Only full main runs save the lint cache. To force
+a new full check, rerun all jobs on the main push.
+
+When adding an expensive job, copy the existing scope condition and add the
+job to `train-proof.needs`. The Linux workspace check runs the coverage
+decision tests against synthetic GitHub records.
 
 The package smoke steps of the Linux, AppImage and macOS bundle jobs call
 `scripts/package/smoke-archive.sh`, `smoke-appimage.sh` and `smoke-app.sh`, which
