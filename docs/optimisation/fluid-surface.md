@@ -13,7 +13,9 @@ Check normal alpha for coverage before loading the other channels. All images
 clear to zero, including on empty requested frames. Visibility includes scene
 depth at the draw, so later geometry requires a fresh depth comparison.
 
-- Depth is R32Float WebGPU depth, near zero and far one.
+- Depth is R32Float WebGPU depth, near zero and far one. Front hits
+  across the near plane clamp to zero, matching the scene depth attachment.
+  Hits with nonpositive clip w are discarded.
 - Thickness is R32Float in world units. It approximates optical distance
   with the nearest sphere's chord. Overlapping spheres do not accumulate and
   geometry intersecting the back half does not shorten that chord.
@@ -29,7 +31,7 @@ Physics and particle caps are unchanged.
 Unverified adapter test command
 
 ```sh
-cargo test --locked -p engine-physics-render --test gpu_physics_render moving_surface -- --ignored --test-threads=1
+cargo test --locked -p engine-physics-render --test gpu_physics_render fluid_surface:: -- --ignored --test-threads=1
 ```
 
 ## GPU comparison
