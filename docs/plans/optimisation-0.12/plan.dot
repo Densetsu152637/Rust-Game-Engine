@@ -24,8 +24,8 @@ digraph plan {
   "texture-residency" [label="texture-residency\nin review"];
   "timings" [label="timings\nin review"];
   "vfx-budget" [label="vfx-budget\nin review"];
-  "vfx-resolution" [label="vfx-resolution\npending"];
-  "world-cache" [label="world-cache\npending"];
+  "vfx-resolution" [label="vfx-resolution\nin review"];
+  "world-cache" [label="world-cache\nin review"];
   "world-lods" [label="world-lods\nin review"];
   "world-render" [label="world-render\npending"];
   "world-workers" [label="world-workers\nin review"];

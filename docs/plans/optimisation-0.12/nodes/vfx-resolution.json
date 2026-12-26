@@ -24,11 +24,13 @@
   "paths": [
     "crates/engine-render-pipeline/src/particles"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#240"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "large",
-  "status": "pending",
+  "status": "in review",
   "title": "Render soft effects at reduced resolution with depth-aware composition"
 }

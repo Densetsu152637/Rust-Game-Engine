@@ -9,9 +9,9 @@ Nodes: 28. Revision: 1.
 
 | Status | Nodes |
 | ------ | ----- |
-| pending | 6 |
+| pending | 4 |
 | in progress | 0 |
-| in review | 22 |
+| in review | 24 |
 | blocked | 0 |
 | done | 0 |
 | owner-deferred | 0 |
@@ -58,7 +58,7 @@ Open gates: none.
 | caustics | Project bounded refractive caustics onto lit receivers | pr | large | pending | fluid-surface |  |  |
 | fluid-surface | Reconstruct visible fluid depth, thickness and normals | pr | large | in review | timings |  | Densetsu152637/Rust-Game-Engine#231 |
 | vfx-budget | Batch compatible emitter work and budget overdraw by screen coverage | pr | large | in review | timings |  | Densetsu152637/Rust-Game-Engine#235 |
-| vfx-resolution | Render soft effects at reduced resolution with depth-aware composition | pr | large | pending | timings |  |  |
+| vfx-resolution | Render soft effects at reduced resolution with depth-aware composition | pr | large | in review | timings |  | Densetsu152637/Rust-Game-Engine#240 |
 
 ## acoustics
 
@@ -86,7 +86,7 @@ Open gates: none.
 
 | ID | Title | Kind | Size | Status | Depends on | Security | PRs |
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
-| world-cache | Persist generated mesh proxies under byte budgets | pr | large | pending | world-lods |  |  |
+| world-cache | Persist generated mesh proxies under byte budgets | pr | large | in review | world-lods |  | Densetsu152637/Rust-Game-Engine#241 |
 | world-lods | Select multiple distant mesh levels for ordinary scene cells | pr | large | in review | timings |  | Densetsu152637/Rust-Game-Engine#237 |
 | world-render | Prepare distant mesh batches in parallel and budget uploads | pr | large | pending | world-cache, world-workers |  |  |
 | world-workers | Load scene cells using a bounded prioritized worker pool | pr | large | in review | timings |  | Densetsu152637/Rust-Game-Engine#238 |
@@ -330,6 +330,7 @@ Acceptance:
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
+> Before source reuse on 0f9df142, the 1M vertex RTX 5080 replay measured 38.3053–47.2164 ms for CPU and 56.9969–67.0987 ms for synchronous GPU deformation including readback. The cache revision 8160baea passed the GPU parity test. A post-cache performance run is outstanding. CPU remains the default.
 
 Acceptance:
 - [ ] Compare CPU and GPU positions, normals, tangents, bounds and shadows across animated poses within documented tolerances.
@@ -647,13 +648,13 @@ Acceptance:
 - Group: effects
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: in review
 - Security: no
 - Depends on: `timings`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-render-pipeline/src/particles`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#240`
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
@@ -667,13 +668,13 @@ Acceptance:
 - Group: world
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: in review
 - Security: no
 - Depends on: `world-lods`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-project-world/src/world/streaming/partition/proxy.rs`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#241`
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.

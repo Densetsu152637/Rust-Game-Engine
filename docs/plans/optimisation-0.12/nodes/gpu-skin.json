@@ -20,7 +20,7 @@
   "id": "gpu-skin",
   "issues": [],
   "kind": "pr",
-  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.\nBefore source reuse on 0f9df142, the 1M vertex RTX 5080 replay measured 38.3053–47.2164 ms for CPU and 56.9969–67.0987 ms for synchronous GPU deformation including readback. The cache revision 8160baea passed the GPU parity test. A post-cache performance run is outstanding. CPU remains the default.",
   "paths": [
     "crates/engine-project-sim/src/simulation/skinning.rs"
   ],
