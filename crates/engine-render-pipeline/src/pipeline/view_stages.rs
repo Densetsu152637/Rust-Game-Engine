@@ -12,6 +12,7 @@ use crate::feature::{
 };
 use crate::instancing::DrawStats;
 use crate::lighting::LightingRenderer;
+use crate::shader::SurfaceOutput;
 use crate::ssr::SsrSettings;
 use crate::targets::Target;
 use crate::view::ViewData;
@@ -39,6 +40,7 @@ pub(super) struct StageRun<'a, 'f> {
     pub(super) ssr: Option<SsrSettings>,
     /// Whether `engine.decals.material` runs in the view.
     pub(super) decal_material: bool,
+    pub(super) guides: bool,
 }
 
 /// What one view's frame records across its stages: targets and outputs,
@@ -207,22 +209,34 @@ fn run_hiz_visibility(
     }
 }
 
-/// Describe the visible built-in lit surfaces for screen-space reflections:
-/// after every opaque writer, depth-tested against the final scene depth.
+/// Depth-test the lit material against the normal prepass for reconstruction
+/// or the final opaque depth for screen-space reflections.
 fn run_surface_material(
+    output: SurfaceOutput,
     run: &mut StageRun<'_, '_>,
     encoder: &mut wgpu::CommandEncoder,
     io: &mut FrameIo,
     stats: &mut DrawStats,
 ) -> Result<bool> {
-    if run.ssr.is_none() {
-        return Ok(false);
-    }
     let targets = io.targets.as_ref().context("no scene targets")?;
-    let surface = targets
-        .surface_material
-        .as_ref()
-        .context("surface-material targets")?;
+    let (name, colors) = match output {
+        SurfaceOutput::Specular => {
+            if run.ssr.is_none() {
+                return Ok(false);
+            }
+            let surface = targets
+                .surface_material
+                .as_ref()
+                .context("surface-material targets")?;
+            (names::SURFACE_MATERIAL, surface.targets())
+        }
+        SurfaceOutput::Diffuse => {
+            let Some(guides) = &targets.rt_guides else {
+                return Ok(false);
+            };
+            (names::RT_GUIDES, guides.each_ref())
+        }
+    };
     fn clear(target: &Target) -> Option<wgpu::RenderPassColorAttachment<'_>> {
         Some(wgpu::RenderPassColorAttachment {
             view: &target.view,
@@ -235,12 +249,8 @@ fn run_surface_material(
         })
     }
     let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-        label: Some(names::SURFACE_MATERIAL),
-        color_attachments: &[
-            clear(&surface.normal_roughness),
-            clear(&surface.f0_coverage),
-            clear(&surface.fallback_specular),
-        ],
+        label: Some(name),
+        color_attachments: &colors.map(clear),
         depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
             view: &targets.depth.view,
             // Read-only: the scene depth is only tested against.
@@ -250,6 +260,7 @@ fn run_surface_material(
         ..Default::default()
     });
     *stats += run.mesh.draw_surface_material(
+        output,
         &mut pass,
         run.state.lighting.bind_group(),
         &run.state.mesh,
@@ -301,7 +312,12 @@ fn run_builtin(
     match name {
         names::HIZ_DEPTH => return run_hiz_depth(run, encoder, io),
         names::HIZ_VISIBILITY => return run_hiz_visibility(run, encoder, io),
-        names::SURFACE_MATERIAL => return run_surface_material(run, encoder, io, stats),
+        names::SURFACE_MATERIAL => {
+            return run_surface_material(SurfaceOutput::Specular, run, encoder, io, stats);
+        }
+        names::RT_GUIDES => {
+            return run_surface_material(SurfaceOutput::Diffuse, run, encoder, io, stats);
+        }
         names::SSR => return run_ssr(run, encoder, io),
         _ => {}
     }

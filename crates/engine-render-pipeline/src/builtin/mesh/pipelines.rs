@@ -7,8 +7,8 @@ use crate::error::{Context, Result, ensure};
 use crate::resources::{ENGINE_UV2_LAYOUT, ENGINE_VERTEX_LAYOUT, GpuTexture};
 use crate::scoped;
 use crate::shader::{
-    LIT_WGSL, MOTION_WGSL, NORMALS_WGSL, SHADOW_WGSL, ShaderComposer, compose_mesh_material,
-    lit_lightmap_source, lit_surface_source,
+    LIT_WGSL, MOTION_WGSL, NORMALS_WGSL, SHADOW_WGSL, ShaderComposer, SurfaceOutput,
+    compose_mesh_material, lit_lightmap_source, lit_surface_source,
 };
 use crate::targets::{
     DEPTH_FORMAT, HDR_FORMAT, MOTION_FORMAT, NORMALS_FORMAT, SURFACE_MATERIAL_FORMAT,
@@ -144,13 +144,14 @@ fn surface_program_pipeline(
     layout: &wgpu::PipelineLayout,
     indirect: bool,
     lightmapped: bool,
+    output: SurfaceOutput,
 ) -> Result<wgpu::RenderPipeline> {
     let lit = if lightmapped {
         lit_lightmap_source()?
     } else {
         LIT_WGSL.to_owned()
     };
-    let composed = compose_mesh_material(&lit_surface_source(&lit)?, indirect)?;
+    let composed = compose_mesh_material(&lit_surface_source(&lit, output)?, indirect)?;
     scoped(device, || {
         let module = module(device, "engine surface material", &composed);
         Ok(surface_material_pipeline(
@@ -410,24 +411,30 @@ impl MeshRenderer {
         lightmapped: bool,
     ) -> Result<u64> {
         let key = source.unwrap_or(LIT_WGSL);
-        let ProgramVariant { indirect, surface } = variant;
+        let indirect = variant.indirect;
         let slot = variant.cache_slot(lightmapped);
-        let surface = surface && source.is_none();
         let layout = if indirect {
             self.indirect_pipeline_layout.as_ref()
         } else {
             Some(&self.pipeline_layout)
         };
-        if let Some(program) = self.programs[slot].get_mut(key) {
-            if surface && program.surface.is_none() {
+        let prepare = |program: &mut Program| -> Result<()> {
+            if source.is_none() {
                 let layout = layout.context("indirect material layout unavailable")?;
-                program.surface = Some(surface_program_pipeline(
-                    &gpu.device,
-                    layout,
-                    indirect,
-                    lightmapped,
-                )?);
+                let compile = |output| {
+                    surface_program_pipeline(&gpu.device, layout, indirect, lightmapped, output)
+                };
+                if variant.surface && program.surface.is_none() {
+                    program.surface = Some(compile(SurfaceOutput::Specular)?);
+                }
+                if variant.guides && program.guides.is_none() {
+                    program.guides = Some(compile(SurfaceOutput::Diffuse)?);
+                }
             }
+            Ok(())
+        };
+        if let Some(program) = self.programs[slot].get_mut(key) {
+            prepare(program)?;
             return Ok(program.id);
         }
         let composed = if lightmapped {
@@ -469,27 +476,17 @@ impl MeshRenderer {
             ))
         })
         .context("creating the material pipeline")?;
-        let surface = if surface {
-            Some(surface_program_pipeline(
-                device,
-                layout,
-                indirect,
-                lightmapped,
-            )?)
-        } else {
-            None
-        };
         let id = self.next_program;
+        let mut program = Program {
+            id,
+            opaque,
+            transparent,
+            surface: None,
+            guides: None,
+        };
+        prepare(&mut program)?;
         self.next_program += 1;
-        self.programs[slot].insert(
-            key.to_owned(),
-            Program {
-                id,
-                opaque,
-                transparent,
-                surface,
-            },
-        );
+        self.programs[slot].insert(key.to_owned(), program);
         Ok(id)
     }
 
@@ -511,12 +508,19 @@ impl MeshRenderer {
             })
     }
 
-    pub(super) fn surface_pipeline(&self, program: u64) -> Option<&wgpu::RenderPipeline> {
+    pub(super) fn surface_pipeline(
+        &self,
+        program: u64,
+        output: SurfaceOutput,
+    ) -> Option<&wgpu::RenderPipeline> {
         self.programs
             .iter()
             .flat_map(|programs| programs.values())
             .find(|p| p.id == program)
-            .and_then(|p| p.surface.as_ref())
+            .and_then(|p| match output {
+                SurfaceOutput::Specular => p.surface.as_ref(),
+                SurfaceOutput::Diffuse => p.guides.as_ref(),
+            })
     }
 
     #[allow(dead_code)]

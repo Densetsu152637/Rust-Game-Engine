@@ -6,6 +6,7 @@ use crate::context::PipelineLayouts;
 use crate::error::{Context, Result};
 use crate::indirect::MaterialArena;
 use crate::instancing::DrawStats;
+use crate::shader::SurfaceOutput;
 use engine_render_wgpu::GpuContext;
 
 impl MeshRenderer {
@@ -97,11 +98,12 @@ impl MeshRenderer {
     }
 
     /// The opaque built-in lit batches through their surface-material
-    /// pipelines (shaded normal, roughness, F0, fallback specular). Draws the
+    /// pipelines (shaded normal, roughness, F0 and colour). Draws the
     /// same compacted instances as [`Self::draw_opaque`] when Hi-Z indirect
     /// draws are active; custom-shader batches are skipped.
     pub fn draw_surface_material(
         &self,
+        output: SurfaceOutput,
         pass: &mut wgpu::RenderPass<'_>,
         view: &wgpu::BindGroup,
         state: &MeshViewState,
@@ -118,7 +120,7 @@ impl MeshRenderer {
             if !batch.lit {
                 continue;
             }
-            let Some(pipeline) = self.surface_pipeline(batch.program) else {
+            let Some(pipeline) = self.surface_pipeline(batch.program, output) else {
                 continue;
             };
             if current != Some(batch.program) {
@@ -129,7 +131,12 @@ impl MeshRenderer {
             if batch.lightmapped {
                 batch.mesh.bind_uv2(pass);
             }
-            match &state.indirect_output {
+            // Reconstruction precedes Hi-Z compaction, like the normal prepass.
+            match state
+                .indirect_output
+                .as_ref()
+                .filter(|_| output == SurfaceOutput::Specular)
+            {
                 Some(output) => {
                     for segment in state.indirect_ranges[index].clone() {
                         output.draw_batch(pass, segment)?;

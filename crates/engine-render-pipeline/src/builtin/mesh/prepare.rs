@@ -90,6 +90,7 @@ impl MeshRenderer {
             clip_from_world,
             render_size,
             surface,
+            guides,
         } = frame;
         self.begin_frame(gpu, state, &frame_check(meshes, indirect, visibility))?;
         let indirect_enabled = indirect.is_some();
@@ -98,6 +99,7 @@ impl MeshRenderer {
         let variant = ProgramVariant {
             indirect: indirect_enabled,
             surface,
+            guides,
         };
         let programs = self.compile_programs(gpu, meshes, &sources, variant)?;
         let order = draw_order(meshes, camera);

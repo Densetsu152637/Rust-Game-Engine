@@ -298,6 +298,13 @@ impl<'a> FeatureContext<'a> {
         self.io.swap_scene(&device)
     }
 
+    /// Render-size RGBA16F normal/roughness, specular F0 and diffuse
+    /// albedo after the optional RT guide prepass. Absent when the normal
+    /// prepass is disabled or later decals would change the material.
+    pub fn rt_guides(&self) -> Option<&[Target; 3]> {
+        self.io.targets.as_ref()?.rt_guides.as_ref()
+    }
+
     /// The shaded surface description of the built-in lit materials
     /// ([`crate::SurfaceMaterial`]); `None` unless `engine.ssr` runs in this
     /// view. Written by `engine.surface_material` in the OpaqueEffects stage

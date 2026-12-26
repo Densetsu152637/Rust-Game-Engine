@@ -387,13 +387,22 @@ const SURFACE_SIGNATURE: &str = "@fragment fn fs_main(input: Output, @builtin(fr
 const SURFACE_TAIL_START: &str = "    let sun = engine_sun_contact(";
 const SURFACE_TAIL_END: &str = "    return vec4<f32>(result, color.a);";
 
+/// The third output of the built-in surface pass.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SurfaceOutput {
+    /// Specular lighting replaced by SSR.
+    Specular,
+    /// Diffuse albedo for reconstruction.
+    Diffuse,
+}
+
 /// The built-in lit material with its lighting tail replaced by the
 /// surface-material outputs read by screen-space reflections: the shaded
 /// (normal-mapped and decorated) world normal with perceptual roughness, F0 with coverage
-/// (zero for unlit materials) and the specular term the opaque pass adds. It
+/// (zero for unlit materials) and either fallback specular or diffuse albedo. It
 /// is derived from `lit` (the plain or the lightmapped source) so the normal
 /// and material logic can never drift from the shading body.
-pub(crate) fn lit_surface_source(lit: &str) -> Result<String> {
+pub(crate) fn lit_surface_source(lit: &str, output: SurfaceOutput) -> Result<String> {
     let lit = lit.replace("\r\n", "\n");
     for anchor in [SURFACE_SIGNATURE, SURFACE_TAIL_START, SURFACE_TAIL_END] {
         ensure!(
@@ -419,8 +428,7 @@ pub(crate) fn lit_surface_source(lit: &str) -> Result<String> {
     @location(0) normal_roughness: vec4<f32>,
     // F0 (rgb) and coverage (a): 0 for unlit materials.
     @location(1) f0_coverage: vec4<f32>,
-    // Specular term of the indirect lighting already in the opaque colour.
-    @location(2) fallback: vec4<f32>,
+    @location(2) color: vec4<f32>,
 }
 
 @fragment fn fs_main(input: Output, @builtin(front_facing) front: bool) -> EngineSurfaceMaterialOut {",
@@ -430,9 +438,18 @@ pub(crate) fn lit_surface_source(lit: &str) -> Result<String> {
         "    var out: EngineSurfaceMaterialOut;
     out.normal_roughness = vec4<f32>(surface.normal, surface.roughness);
     out.f0_coverage = vec4<f32>(mix(vec3<f32>(0.04), surface.albedo, surface.metallic), select(1.0, 0.0, material.options.x > 0.5));
-    out.fallback = vec4<f32>(engine_material_indirect_specular(surface, v), 1.0);
-    return out;",
+",
     );
+    out.push_str(match output {
+        SurfaceOutput::Specular => {
+            "    out.color = vec4<f32>(engine_material_indirect_specular(surface, v), 1.0);"
+        }
+        SurfaceOutput::Diffuse => {
+            "    if material.options.x > 0.5 { discard; }
+    out.color = vec4<f32>(surface.albedo * (1.0 - surface.metallic), 1.0);"
+        }
+    });
+    out.push_str("\n    return out;");
     out.push_str(&lit[end..]);
     Ok(out)
 }
@@ -556,9 +573,20 @@ mod tests {
     }
 
     #[test]
+    fn reconstruction_composes_with_legacy_indirect_and_lightmapped_materials() {
+        let source = lit_surface_source(LIT_WGSL, SurfaceOutput::Diffuse).unwrap();
+        let lightmapped =
+            lit_surface_source(&lit_lightmap_source().unwrap(), SurfaceOutput::Diffuse).unwrap();
+        for (shader, indirect) in [(&source, false), (&source, true), (&lightmapped, true)] {
+            validate_wgsl(&compose_mesh_material(shader, indirect).unwrap()).unwrap();
+        }
+    }
+
+    #[test]
     fn surface_material_variant_composes_against_both_material_paths_and_lightmaps() {
-        let plain = lit_surface_source(LIT_WGSL).unwrap();
-        let lightmapped = lit_surface_source(&lit_lightmap_source().unwrap()).unwrap();
+        let plain = lit_surface_source(LIT_WGSL, SurfaceOutput::Specular).unwrap();
+        let lightmapped =
+            lit_surface_source(&lit_lightmap_source().unwrap(), SurfaceOutput::Specular).unwrap();
         for (source, indirect) in [(&plain, false), (&plain, true), (&lightmapped, true)] {
             let composed = compose_mesh_material(source, indirect).unwrap();
             let module = validate_wgsl(&composed).unwrap();
@@ -581,7 +609,7 @@ mod tests {
         assert!(!plain.contains("engine_direct_lighting"));
         assert!(plain.contains("engine_material_indirect_specular(surface, v)"));
         assert!(!plain.contains("return vec4<f32>(result, color.a);"));
-        assert!(lit_surface_source("fn fs_main() {}").is_err());
+        assert!(lit_surface_source("fn fs_main() {}", SurfaceOutput::Specular).is_err());
     }
 
     #[test]

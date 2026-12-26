@@ -106,6 +106,11 @@ impl ScenePipeline {
             needs,
             ssr,
             decal_material: resolved.is_enabled(names::DECALS_MATERIAL),
+            // Material decals are evaluated at Opaque. The prepass would
+            // otherwise read the previous frame's decal texture.
+            guides: resolved.is_enabled(names::RT_GUIDES)
+                && resolved.is_enabled(names::NORMALS)
+                && !resolved.is_enabled(names::DECALS_MATERIAL),
         };
         let indirect = indirect.get(&view.id).map(|scene| scene.as_ref());
         prepare_meshes(&mut run, indirect, visibility, &resolved)?;
@@ -285,6 +290,7 @@ fn prepare_meshes(
                 clip_from_world: view.jittered_clip_from_world(),
                 render_size: view.render_size,
                 surface: run.ssr.is_some(),
+                guides: run.guides,
             },
         )
         .context("preparing scene meshes");

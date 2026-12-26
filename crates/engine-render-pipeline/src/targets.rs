@@ -232,6 +232,10 @@ pub struct FrameTargets {
     pub motion: Option<Target>,
     /// Screen-lighting inputs, when a running feature needs them.
     pub screen_lighting: Option<ScreenLighting>,
+    /// Reconstruction guides in normal/roughness, specular F0 and diffuse
+    /// albedo order. All three are render-size RGBA16F, with coverage in
+    /// both alphas of the albedo textures.
+    pub rt_guides: Option<[Target; 3]>,
     /// Shaded surface description for screen-space effects, when a running
     /// feature needs it.
     pub surface_material: Option<SurfaceMaterial>,
@@ -277,6 +281,7 @@ impl FrameTargets {
             normals: None,
             motion: None,
             screen_lighting: None,
+            rt_guides: None,
             surface_material: None,
             decal_material: None,
             motion_depth: None,

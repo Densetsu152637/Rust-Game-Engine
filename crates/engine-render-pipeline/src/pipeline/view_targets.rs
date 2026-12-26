@@ -29,6 +29,23 @@ pub(super) fn scene_targets(run: &mut StageRun<'_, '_>) -> FrameTargets {
     if run.needs.screen_lighting {
         targets.ensure_screen_lighting(device);
     }
+    if run.guides {
+        targets.rt_guides.get_or_insert_with(|| {
+            ["RT normal roughness", "RT specular", "RT diffuse"].map(|label| {
+                Target::new(
+                    device,
+                    label,
+                    view.render_size,
+                    crate::targets::SURFACE_MATERIAL_FORMAT,
+                    wgpu::TextureUsages::RENDER_ATTACHMENT
+                        | wgpu::TextureUsages::TEXTURE_BINDING
+                        | wgpu::TextureUsages::COPY_SRC,
+                )
+            })
+        });
+    } else {
+        targets.rt_guides = None;
+    }
     if run.ssr.is_some() {
         targets.ensure_surface_material(device);
     } else {
