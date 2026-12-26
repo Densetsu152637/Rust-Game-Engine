@@ -9,7 +9,7 @@ publish.workspace = true
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 gltf = { version = "=1.4.1", default-features = false, features = ["utils", "names"] }
-image = { version = "0.25", default-features = false, features = ["png"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 base64.workspace = true
 blake3 = "1"
 

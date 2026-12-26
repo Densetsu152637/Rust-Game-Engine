@@ -506,15 +506,13 @@ fn import_images(
                 [view.offset()..view.offset() + view.length()]
                 .to_vec(),
         };
-        if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-            return Err(AssetError::Unsupported(
-                "only PNG image decoding is enabled".into(),
-            ));
-        }
-        let (width, height) =
-            image::ImageReader::with_format(std::io::Cursor::new(&bytes), image::ImageFormat::Png)
-                .into_dimensions()
-                .map_err(|e| invalid(&e.to_string()))?;
+        let format = match image::guess_format(&bytes) {
+            Ok(format @ (image::ImageFormat::Png | image::ImageFormat::Jpeg)) => format,
+            _ => return Err(AssetError::Unsupported("expected PNG or JPEG image".into())),
+        };
+        let (width, height) = image::ImageReader::with_format(std::io::Cursor::new(&bytes), format)
+            .into_dimensions()
+            .map_err(|e| invalid(&e.to_string()))?;
         if width > context.limits.max_image_dimension || height > context.limits.max_image_dimension
         {
             return Err(AssetError::Limit("image dimensions"));
@@ -532,8 +530,7 @@ fn import_images(
         {
             return Err(AssetError::Limit("decoded image bytes"));
         }
-        let mut reader =
-            image::ImageReader::with_format(std::io::Cursor::new(bytes), image::ImageFormat::Png);
+        let mut reader = image::ImageReader::with_format(std::io::Cursor::new(bytes), format);
         let mut limits = image::Limits::default();
         limits.max_image_width = Some(context.limits.max_image_dimension);
         limits.max_image_height = Some(context.limits.max_image_dimension);

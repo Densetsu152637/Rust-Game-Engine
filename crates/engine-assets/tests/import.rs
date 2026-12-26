@@ -206,6 +206,70 @@ fn decodes_png_and_retains_texture_association() {
     };
     assert!(import_gltf(temp.path(), Path::new("model.glb"), &limits).is_err());
 }
+fn write_jpeg_sources(root: &Path) {
+    use base64::Engine;
+
+    let (mut doc, mut bin) = fixture();
+    let path = root.join("color.jpg");
+    image::RgbImage::from_pixel(2, 1, image::Rgb([220, 30, 10]))
+        .save(&path)
+        .unwrap();
+    let jpeg = std::fs::read(path).unwrap();
+    let encoded = base64::engine::general_purpose::STANDARD.encode(&jpeg);
+    let views = doc["bufferViews"].as_array_mut().unwrap();
+    let index = views.len();
+    views.push(json!({"buffer":0,"byteOffset":bin.len(),"byteLength":jpeg.len()}));
+    bin.extend(jpeg);
+    doc["buffers"][0]["byteLength"] = json!(bin.len());
+    doc["images"] = json!([
+        {"uri":"color.jpg"},
+        {"uri":format!("data:image/jpeg;base64,{encoded}")},
+        {"bufferView":index,"mimeType":"image/jpeg"}
+    ]);
+    doc["textures"] = json!([{"source":2}]);
+    write_glb(root, &doc, &bin);
+}
+
+#[test]
+fn jpeg_sources_share_the_rgba_budget() {
+    use AssetError::Limit;
+
+    let temp = tempfile::tempdir().unwrap();
+    write_jpeg_sources(temp.path());
+    let read = |dimension, bytes| {
+        let limits = ImportLimits {
+            max_image_dimension: dimension,
+            max_decoded_image_bytes: bytes,
+            ..Default::default()
+        };
+        import_gltf(temp.path(), Path::new("model.glb"), &limits)
+    };
+    let scene = read(2, 24).unwrap();
+    assert_eq!(scene.textures[0].image, 2);
+    assert_eq!(scene.images.len(), 3);
+    for image in &scene.images {
+        assert_eq!((image.width, image.height), (2, 1));
+        assert_eq!(image.rgba8, scene.images[0].rgba8);
+        assert_eq!(image.rgba8.len(), 8);
+        for pixel in image.rgba8.as_chunks::<4>().0 {
+            assert!(pixel[0] > 200 && pixel[1] < 50 && pixel[2] < 30);
+            assert_eq!(pixel[3], 255);
+        }
+    }
+    assert!(matches!(read(1, 24), Err(Limit("image dimensions"))));
+    assert!(matches!(read(2, 23), Err(Limit("decoded image bytes"))));
+}
+
+#[test]
+fn rejects_corrupt_jpeg_headers() {
+    let temp = tempfile::tempdir().unwrap();
+    let (mut doc, bin) = fixture();
+    doc["images"] = json!([{"uri":"broken.jpg"}]);
+    write_glb(temp.path(), &doc, &bin);
+    std::fs::write(temp.path().join("broken.jpg"), b"\xff\xd8\xff\xe0").unwrap();
+    assert!(matches!(import(temp.path()), Err(AssetError::Invalid(_))));
+}
+
 #[test]
 fn rejects_out_of_root_source_buffer_and_image_and_remote_uri() {
     let temp = tempfile::tempdir().unwrap();
