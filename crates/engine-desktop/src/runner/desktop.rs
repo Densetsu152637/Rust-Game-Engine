@@ -181,9 +181,11 @@ impl DesktopRunner {
             // and no later error may replace the first.
             return Ok(());
         }
-        if let Some(error) = self.audio.device_error() {
-            return Err(error.into());
-        }
+        self.runtime
+            .app_mut()
+            .world_mut()
+            .get_resource_or_init::<crate::OutputSelection>()
+            .service(&mut self.audio)?;
         if stop_requested(&self.runtime, &self.options) || self.ticks >= self.options.ticks {
             event_loop.exit();
             return Ok(());
@@ -334,7 +336,9 @@ impl DesktopRunner {
     /// Everything before the runtime's tick: the input it reads and the host services.
     fn prepare_tick(&mut self, width: u32, height: u32) -> Result<(CameraView, ActionFrame)> {
         if let Some(gamepads) = &mut self.gamepads {
-            gamepads.sample(&mut self.raw);
+            let world = self.runtime.app_mut().world_mut();
+            let mut controllers = world.get_resource_or_init::<crate::Controllers>();
+            gamepads.sample(&mut self.raw, &mut controllers);
         }
         let camera = CameraView::new(&self.runtime.extract_camera(), width, height)?;
         self.raw.pointer = camera.logical_pointer(self.pointer.position);
