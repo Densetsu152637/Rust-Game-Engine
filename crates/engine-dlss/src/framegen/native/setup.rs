@@ -16,20 +16,20 @@ use std::{
 };
 
 impl FrameGenerator {
-    /// Initialize the shared NGX runtime from SR session options (which name
+    /// Initialize an FG-only runtime from session options (which name
     /// the runtime/log directories) and create a frame generator on it.
     ///
     /// # Errors
     ///
-    /// The errors of [`Context::new`] and [`FrameGenerator::with_context`].
+    /// The errors of [`Context::for_frame_generation`] and [`FrameGenerator::with_context`].
     pub fn new(
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         session: &SessionOptions,
         options: FrameGenerationOptions,
     ) -> Result<Self> {
-        validate_runtime(&session.runtime_dir)?;
-        Self::with_context(Context::new(device, queue, session)?, session, options)
+        let context = Context::for_frame_generation(device, queue, session)?;
+        Self::with_context(context, session, options)
     }
     /// Check FG's Vulkan extension requirements against the context device,
     /// query the driver's FG capability, allocate private resources and create
@@ -163,7 +163,7 @@ fn create_bridge(
         return Err(Error::Unavailable(format!(
             "NGX could not find the DLSS Frame Generation runtime ({FG_RUNTIME}) in the context's \
              runtime directory (FrameGeneration.FeatureInitResult=0x{:08x}); install NVIDIA's \
-             official DLSS SDK runtime beside the SR runtime",
+             official DLSS Frame Generation runtime",
             caps.init_result as u32
         )));
     }
@@ -186,7 +186,7 @@ fn create_bridge(
     );
     Ok((bridge, caps))
 }
-pub(super) fn validate_runtime(directory: &std::path::Path) -> Result<()> {
+pub(crate) fn validate_runtime(directory: &std::path::Path) -> Result<()> {
     if !cfg!(windows) {
         return Ok(());
     }

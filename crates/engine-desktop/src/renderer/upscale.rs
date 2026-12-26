@@ -368,8 +368,12 @@ pub(super) mod dlss_stage {
                 output_size: output,
                 quality: engine_dlss::Quality::Quality,
             };
-            let context = engine_dlss::Context::new(device, queue, &options)
-                .map_err(|e| format!("DLSS initialization failed: {e}"))?;
+            let context = if self.paths.fg_only {
+                engine_dlss::Context::for_frame_generation(device, queue, &options)
+            } else {
+                engine_dlss::Context::new(device, queue, &options)
+            }
+            .map_err(|e| format!("DLSS initialization failed: {e}"))?;
             self.context = Some((context.clone(), options.clone()));
             Ok((context, options))
         }
@@ -497,6 +501,7 @@ mod tests {
                 runtime_dir: ".".into(),
                 log_dir: ".".into(),
                 frame_generation: None,
+                fg_only: false,
                 frame_generation_fps: None,
             }));
             assert!(

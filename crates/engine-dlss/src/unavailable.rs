@@ -14,6 +14,18 @@ impl Context {
     pub fn new(_: &wgpu::Device, _: &wgpu::Queue, _: &SessionOptions) -> Result<Self> {
         Err(unavailable())
     }
+    /// Open an FG-only context.
+    ///
+    /// # Errors
+    ///
+    /// Always [`Error::Unavailable`] in this build.
+    pub fn for_frame_generation(
+        _: &wgpu::Device,
+        _: &wgpu::Queue,
+        _: &SessionOptions,
+    ) -> Result<Self> {
+        Err(unavailable())
+    }
     /// Device of the runtime.
     pub fn device(&self) -> &wgpu::Device {
         match *self {}

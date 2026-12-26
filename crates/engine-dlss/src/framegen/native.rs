@@ -2,7 +2,7 @@
 //! resources passed to native/ngx_dlssg.cpp, which is compiled against
 //! NVIDIA's headers. Raw pointers never leave this module.
 mod evaluate;
-mod setup;
+pub(crate) mod setup;
 mod target;
 
 use super::{FrameGenerationOptions, FrameGenerationStatus};

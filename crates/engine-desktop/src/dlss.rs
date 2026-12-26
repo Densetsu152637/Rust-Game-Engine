@@ -102,6 +102,7 @@ pub(crate) struct DlssPaths {
     /// `None` when the device carries NGX's Frame Generation extensions;
     /// otherwise why frame generation cannot run on it.
     pub frame_generation: Option<String>,
+    pub fg_only: bool,
     pub frame_generation_fps: Option<std::num::NonZeroU32>,
 }
 
@@ -164,7 +165,9 @@ impl UpscalerDevice {
             })),
             DeviceSupport::Unavailable(reason) => Some(reason.clone()),
             #[cfg(feature = "dlss")]
-            DeviceSupport::Ready(_) => None,
+            DeviceSupport::Ready(paths) => paths
+                .fg_only
+                .then(|| "device prepared only for DLSS Frame Generation".into()),
         }
     }
 
@@ -219,8 +222,7 @@ pub fn build_unavailable_reason() -> Option<String> {
 /// extensions when requested, else Super Resolution only); any failure (no
 /// feature/SDK, non-Vulkan selection, non-NVIDIA adapter, missing runtime,
 /// unsupported extensions) creates the ordinary device instead and records the
-/// reason. Frame generation shares the SR context, so it also needs the SR
-/// runtime. `surface`, when given, must be usable by the chosen adapter.
+/// reason. An FG-only request does not require the SR runtime. `surface`, when given, must be usable by the chosen adapter.
 ///
 /// # Errors
 ///
@@ -305,6 +307,7 @@ async fn try_dlss_device(
         ));
     }
     let mut paths = DlssPaths {
+        fg_only: request.frame_generation && !request.super_resolution,
         project_id: config.project_id.clone(),
         frame_generation_fps: config.frame_generation_fps,
         runtime_dir: config
@@ -346,15 +349,18 @@ async fn try_dlss_device(
     let name = adapter.get_info().name;
     if request.frame_generation {
         use engine_dlss::Feature;
-        match engine_dlss::create_device_for_features(
-            &adapter,
-            &descriptor,
-            &session,
-            &[Feature::SuperResolution, Feature::FrameGeneration],
-        ) {
+        let features: &[Feature] = if paths.fg_only {
+            &[Feature::FrameGeneration]
+        } else {
+            &[Feature::SuperResolution, Feature::FrameGeneration]
+        };
+        match engine_dlss::create_device_for_features(&adapter, &descriptor, &session, features) {
             Ok((device, queue)) => {
                 paths.frame_generation = None;
                 return Ok((adapter, device, queue, paths));
+            }
+            Err(e) if paths.fg_only => {
+                return Err(format!("DLSS Frame Generation failed on {name}: {e}"));
             }
             Err(e) => {
                 paths.frame_generation = Some(format!(

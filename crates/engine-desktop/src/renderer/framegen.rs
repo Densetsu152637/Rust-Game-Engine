@@ -757,6 +757,7 @@ mod tests {
             runtime_dir: ".".into(),
             log_dir: ".".into(),
             frame_generation: None,
+            fg_only: false,
             frame_generation_fps: None,
         }));
         let sizes = ([64, 64], [64, 64]);
