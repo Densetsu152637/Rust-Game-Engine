@@ -287,7 +287,9 @@ impl RegionSkin {
             .filter(|(old, new)| old != new)
             .count();
         if self.previous.is_empty() || transitions != 0 {
-            world.entity_mut(self.owner).insert(MotionTopology::default());
+            world
+                .entity_mut(self.owner)
+                .insert(MotionTopology::default());
         }
         self.previous.clone_from(&levels);
         Ok(Counts {

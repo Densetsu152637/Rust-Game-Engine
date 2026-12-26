@@ -159,7 +159,13 @@ fn motion_history_extraction_tracks_skin_binding_across_evaluations() {
     let primitive = runtime.entity("primitive").unwrap();
     let world = runtime.app_mut().world_mut();
     world.spawn((Camera3D::default(), engine_project::Transform::default()));
-    assert!(runtime.extract_scene_frame().unwrap().mesh_motion.is_empty());
+    assert!(
+        runtime
+            .extract_scene_frame()
+            .unwrap()
+            .mesh_motion
+            .is_empty()
+    );
     let world = runtime.app_mut().world_mut();
     world.entity_mut(primitive).insert(MeshMotion::default());
     let owner = |runtime: &Runtime| {

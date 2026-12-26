@@ -432,7 +432,10 @@ fn previous_model(
     if reset {
         mesh.world_from_local
     } else {
-        state.models.previous(mesh.id).unwrap_or(mesh.world_from_local)
+        state
+            .models
+            .previous(mesh.id)
+            .unwrap_or(mesh.world_from_local)
     }
 }
 

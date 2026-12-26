@@ -316,9 +316,7 @@ impl MeshRenderer {
         pass.set_bind_group(3, instances, &[]);
         for batch in &state.opaque {
             stats.instances += batch.instances.len();
-            if !normals
-                && let Some((_, current)) = &batch.mesh.motion
-            {
+            if !normals && let Some((_, current)) = &batch.mesh.motion {
                 // Shared current geometry may have distinct prior poses per instance.
                 for index in batch.instances.clone() {
                     if let Some(previous) = state.prior_vertices.get(&index) {
