@@ -23,8 +23,10 @@ fn pixels(renderer: &mut OffscreenSprites, settings: Weather3D) -> anyhow::Resul
 }
 
 fn changed(a: &[u8], b: &[u8]) -> usize {
-    a.chunks_exact(4)
-        .zip(b.chunks_exact(4))
+    a.as_chunks::<4>()
+        .0
+        .iter()
+        .zip(b.as_chunks::<4>().0.iter())
         .filter(|(x, y)| (0..3).any(|i| x[i].abs_diff(y[i]) >= 3))
         .count()
 }
