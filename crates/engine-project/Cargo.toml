@@ -37,6 +37,7 @@ glam.workspace = true
 
 [dev-dependencies]
 divan.workspace = true
+engine-replay.workspace = true
 engine-ai = { path = "../engine-ai" }
 engine-assets = { path = "../engine-assets" }
 engine-fluids = { path = "../engine-fluids" }
@@ -62,6 +63,10 @@ engine-ml = { path = "../engine-ml" }
 
 [[bench]]
 name = "extraction"
+harness = false
+
+[[bench]]
+name = "swarm_extraction"
 harness = false
 
 [lints]
