@@ -2,8 +2,8 @@
 //!
 //! `cargo test -p engine-desktop --test frame_generation -- --ignored` checks
 //! the native fallback on any adapter. With the `dlss` feature, the SDK at
-//! build time and `NGX_RUNTIME_DIR`/`NGX_LOG_DIR` naming a directory holding
-//! both `nvngx_dlss.dll` and `nvngx_dlssg.dll`, the NGX test renders a moving
+//! build time, `NGX_LOG_DIR` writable and both SR and FG runtimes in
+//! `NGX_RUNTIME_DIR` (see docs/dlss.md), the NGX test renders a moving
 //! engine scene and inspects the generated frames through the capture API.
 
 use engine_desktop::{GpuContext, GpuRenderer, OffscreenTarget, RenderLimits};
@@ -322,7 +322,8 @@ mod ngx {
             GpuRenderer::with_upscaler_device(gpu, target.info, RenderLimits::default(), device)?;
         check_motion(&mut renderer, &target)?;
         check_combined(&mut renderer, &target)?;
-        check_resets(&mut renderer, &target)
+        check_resets(&mut renderer, &target)?;
+        check_revealed_panel(&mut renderer, &target)
     }
 
     fn check_motion(renderer: &mut GpuRenderer, target: &OffscreenTarget) -> anyhow::Result<()> {
@@ -450,6 +451,89 @@ mod ngx {
         assert!(difference < 1.5, "generated frame {difference}");
 
         Ok(())
+    }
+
+    // A translucent blue pane over an opaque green panel. The moving red
+    // triangle is closer than both, so its trailing edge reveals the blend.
+    fn panel_scene(step: f32, generation: FrameGenerationSettings) -> SceneRenderFrame {
+        let mut frame = scene((step - 3.5) * STEP, 0.0, generation);
+        let panel = &mut frame.meshes[1];
+        panel.model = Mat4::from_translation(Vec3::new(0.0, 0.1, -0.8)).to_cols_array_2d();
+        panel.material.tint = [0.0, 1.0, 0.0, 1.0];
+        let mut pane = draw(
+            "pane",
+            panel.mesh.clone(),
+            Mat4::from_translation(Vec3::new(0.0, 0.1, -0.5)),
+            [0.0, 0.0, 1.0, 0.5],
+        );
+        pane.material.transparent = true;
+        frame.meshes.push(pane);
+        frame
+    }
+
+    fn check_revealed_panel(
+        renderer: &mut GpuRenderer,
+        target: &OffscreenTarget,
+    ) -> anyhow::Result<()> {
+        for step in 0..=3 {
+            renderer.render_scene(&panel_scene(step as f32, dlss_fg(2)), &target.view, None)?;
+        }
+        let previous = renderer.capture_generated()?.pop().expect("previous real");
+        assert!(!previous.generated);
+        renderer.render_scene(&panel_scene(4.0, dlss_fg(2)), &target.view, None)?;
+        let captured = renderer.capture_generated()?;
+        let [generated, current] = captured.as_slice() else {
+            panic!("expected one generated and one real frame");
+        };
+        assert!(generated.generated && !current.generated);
+        renderer.render_scene(
+            &panel_scene(3.5, FrameGenerationSettings::default()),
+            &target.view,
+            None,
+        )?;
+        let reference = target.read_rgba(&renderer.gpu)?;
+        compare_panel(&reference, &previous, generated, current);
+        Ok(())
+    }
+
+    fn compare_panel(
+        reference: &[u8],
+        previous: &CapturedFrame,
+        generated: &CapturedFrame,
+        current: &CapturedFrame,
+    ) {
+        let blend = |p: &[u8]| p[0] < 40 && p[1] > 100 && p[2] > 100;
+        let mut exposed = Vec::new();
+        let mut stable = Vec::new();
+        for (i, native) in reference.chunks_exact(4).enumerate() {
+            if !blend(native) {
+                continue;
+            }
+            let rgb = 4 * i..4 * i + 3;
+            let before = &previous.rgba8[rgb.clone()];
+            let after = &current.rgba8[rgb.clone()];
+            let error = generated.rgba8[rgb]
+                .iter()
+                .zip(native)
+                .map(|(a, b)| f64::from(a.abs_diff(*b)))
+                .sum::<f64>()
+                / 3.0;
+            if before[0] > 200 && before[1] < 80 && before[2] < 80 && blend(after) {
+                exposed.push(error);
+            } else if blend(before) && blend(after) {
+                stable.push(error);
+            }
+        }
+        for (region, errors, minimum, limit) in [
+            ("disocclusion", exposed, 100, 50.0),
+            ("transparency", stable, 1000, 5.0),
+        ] {
+            let count = errors.len();
+            assert!(count >= minimum, "{region} mask too small: {count}");
+            let mae = errors.iter().sum::<f64>() / count as f64;
+            eprintln!("FG {region}: {count} pixels, RGB MAE {mae:.3}");
+            assert!(mae < limit, "{region} RGB MAE {mae} exceeds {limit}");
+        }
     }
 
     fn check_resets(renderer: &mut GpuRenderer, target: &OffscreenTarget) -> anyhow::Result<()> {

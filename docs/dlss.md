@@ -502,7 +502,32 @@ the simulation step. Use `..Default::default()` in existing config literals.
   a latency-enabled native swapchain and coordinated simulation/present markers.
   The current wgpu surface path does not configure these.
 - Linux hardware validation of the packaged runtime (Vulkan device required);
-- image-quality validation (disocclusion, transparency, UI, camera motion).
+- visual review of representative game content alongside the metrics below.
+
+### Frame Generation image-quality checks
+
+With the SDK, Vulkan headers, both runtime plugins and a writable NGX log
+directory configured as above, run the offscreen test on an RTX Vulkan device.
+
+```sh
+cargo test -p engine-desktop --locked --features dlss --test frame_generation -- --ignored --nocapture --test-threads=1
+```
+
+Record the GPU, driver, OS, SDK version and printed measurements. The 640×384
+test checks camera-pan centroid error below two pixels and a white HUD with
+exact centre and edge samples within two byte levels of the real frame.
+For 2× generation it compares a generated midpoint with a native render.
+A moving red triangle reveals a blue pane over a green panel. Pixels where
+both layers contribute in the reference are compared in sRGB byte values.
+
+| Region | Minimum pixels | Mean absolute RGB error |
+| --- | ---: | ---: |
+| Newly visible behind the triangle | 100 | < 50 |
+| Blended at both endpoints | 1,000 | < 5 |
+
+These are regression thresholds for a synthetic scene. The exposed strip
+allows more error for the interpolated silhouette. No Linux GPU result is
+claimed until the hardware test runs with a working Vulkan driver.
 
 ## Evidence and architecture decision
 
