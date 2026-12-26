@@ -26,9 +26,9 @@ fn copies(path: &Path) -> [Vec<u8>; 2] {
     ]
 }
 
-fn interrupt(store: &PersistenceStore, stop: Step) {
+fn interrupt(store: &PersistenceStore, slot: &str, stop: Step) {
     let error = store
-        .delete_with("a", |step| {
+        .delete_with(slot, |step| {
             if step == stop {
                 return Err(Error::new("test.interrupted", "Simulated interruption"));
             }
@@ -78,7 +78,7 @@ fn interruption_after_each_durable_step_cannot_restore_a_deleted_slot() {
         let path = store.slot_path("a").unwrap();
         let other = store.slot_path("ab").unwrap();
         let before = copies(&other);
-        interrupt(&store, stop);
+        interrupt(&store, "a", stop);
         drop(store);
 
         let reopened = open(&dir);
@@ -98,16 +98,57 @@ fn interruption_after_each_durable_step_cannot_restore_a_deleted_slot() {
 #[test]
 fn enumeration_and_reuse_respect_the_commit_even_before_cleanup() {
     let (dir, store) = seeded();
-    interrupt(&store, Step::Committed);
+    interrupt(&store, "a", Step::Committed);
     let reopened = open(&dir);
     assert_eq!(reopened.slots().unwrap(), ["ab"]);
     reopened.save("a", data(3), None).unwrap();
     assert_missing(reopened.load_backup("a", None));
-    interrupt(&reopened, Step::Committed);
+    interrupt(&reopened, "a", Step::Committed);
     let bytes = fs::read(reopened.slot_path("ab").unwrap()).unwrap();
     reopened.install_slot_bytes("a", &bytes).unwrap();
     assert_eq!(reopened.load("a", None).unwrap(), data(9));
     assert_missing(reopened.load_backup("a", None));
+}
+
+#[test]
+fn listing_many_clean_slots_needs_no_per_slot_lock_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open(&dir);
+    let probe = store.slot_path("probe").unwrap();
+    let saves = probe.parent().unwrap();
+    let names: Vec<_> = (0..512).map(|i| format!("slot-{i:03}")).collect();
+    let snapshot = br#"{"schema":1,"content_version":1,"data":{}}"#;
+    for name in names.iter().rev() {
+        fs::write(saves.join(format!("{name}.json")), snapshot).unwrap();
+    }
+    assert_eq!(store.slots().unwrap(), names);
+    assert_eq!(fs::read_dir(saves).unwrap().count(), names.len());
+}
+
+#[test]
+fn listing_finishes_deletions_with_and_without_a_remaining_primary() {
+    let (dir, store) = seeded();
+    let other = store.slot_path("ab").unwrap();
+    let before = copies(&other);
+    for (slot, stop) in [
+        ("a", Step::Committed),
+        ("b", Step::PrimaryRemoved),
+        ("c", Step::BackupRemoved),
+    ] {
+        if slot != "a" {
+            store.save(slot, data(1), None).unwrap();
+            store.save(slot, data(2), None).unwrap();
+        }
+        interrupt(&store, slot, stop);
+    }
+    assert_eq!(open(&dir).slots().unwrap(), ["ab"]);
+    for slot in ["a", "b", "c"] {
+        let path = other.with_file_name(format!("{slot}.json"));
+        assert!(!path.exists());
+        assert!(!path.with_extension("json.bak").exists());
+        assert!(!path.with_extension("json.deleting").exists());
+    }
+    assert_eq!(copies(&other), before);
 }
 
 #[test]

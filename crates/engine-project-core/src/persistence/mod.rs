@@ -139,7 +139,8 @@ impl PersistenceStore {
         }
         Ok(path)
     }
-    /// Names of the existing save slots, sorted.
+    /// Names of the existing save slots, sorted. Finishes interrupted deletions
+    /// even when only a backup or deletion marker remains.
     ///
     /// # Errors
     ///
@@ -149,18 +150,31 @@ impl PersistenceStore {
         let Some(dir) = probe.parent() else {
             return Ok(Vec::new());
         };
-        let mut slots = Vec::new();
+        let mut slots = std::collections::BTreeSet::new();
+        let mut marked = Vec::new();
         for entry in fs::read_dir(dir)? {
-            let name = entry?.file_name().to_string_lossy().into_owned();
-            if let Some(stem) = name.strip_suffix(".json")
-                && safe_name(stem)
-                && self.slot_path(stem)?.try_exists()?
-            {
-                slots.push(stem.to_owned());
+            let entry = entry?;
+            let name = entry.file_name();
+            let Some((stem, extension)) = name.to_str().and_then(|s| s.split_once('.')) else {
+                continue;
+            };
+            if !safe_name(stem) {
+                continue;
+            }
+            if extension.eq_ignore_ascii_case("json.deleting") {
+                marked.push(stem.to_owned());
+            } else if extension == "json" && Self::checked_path(dir, stem)?.try_exists()? {
+                slots.insert(stem.to_owned());
             }
         }
-        slots.sort();
-        Ok(slots)
+        // Mutating a directory while iterating can skip entries. Revalidate paths
+        // before cleanup and retain any slot recreated by a concurrent writer.
+        for slot in marked {
+            if !self.slot_path(&slot)?.try_exists()? {
+                slots.remove(&slot);
+            }
+        }
+        Ok(slots.into_iter().collect())
     }
     /// The version header of a slot, or `None` when the slot does not exist.
     ///
@@ -299,6 +313,9 @@ impl PersistenceStore {
             reject_link(&directory)?;
             fs::create_dir_all(&directory)?;
         }
+        Self::checked_path(&directory, slot)
+    }
+    fn checked_path(directory: &Path, slot: &str) -> Result<PathBuf> {
         let path = directory.join(format!("{slot}.json"));
         reject_link(&path)?;
         reject_link(&path.with_extension("json.bak"))?;

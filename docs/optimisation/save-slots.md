@@ -22,6 +22,9 @@ can occur after publication. While the marker exists, the next locked access
 finishes cleanup before reading, recovering or writing. If cleanup fails, the
 operation returns an error. Leave the marker in place, resolve the filesystem
 problem and retry. A later save or explicit install starts a new history.
+Listing slots collects markers during enumeration and finishes pending
+deletions afterward, including those where only the marker remains.
+
 The store rejects links, non-file targets, case aliases on deletion and
 unrecognized markers. Use a private save directory and keep all writers on
 this version of the store. The lock coordinates cooperating writers only.
