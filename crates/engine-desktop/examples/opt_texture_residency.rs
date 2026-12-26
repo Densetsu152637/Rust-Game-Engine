@@ -6,7 +6,9 @@ mod markings;
 mod scene;
 
 use anyhow::{Context, Result, ensure};
-use engine_desktop::{GpuContext, GpuRenderer, OffscreenTarget, RenderLimits, TextureResidencyStats};
+use engine_desktop::{
+    GpuContext, GpuRenderer, OffscreenTarget, RenderLimits, TextureResidencyStats,
+};
 use engine_project::rendering3d::{CameraInstance3D, SceneRenderFrame};
 use engine_replay::{Conditions, Sample, Variant, compare};
 use glam::{Mat4, Vec3};
@@ -115,7 +117,10 @@ impl Replay {
             });
         };
         ensure!(stats.committed_bytes <= BUDGET, "residency exceeded");
-        ensure!(stats.uploaded_bytes <= transfer(self.edge), "upload exceeded");
+        ensure!(
+            stats.uploaded_bytes <= transfer(self.edge),
+            "upload exceeded"
+        );
         ensure!(stats.sharp + stats.coarse == usize::from(REGIONS));
         if phase == 10 {
             ensure!(stats.sharp == 1, "close-up never resolved");
