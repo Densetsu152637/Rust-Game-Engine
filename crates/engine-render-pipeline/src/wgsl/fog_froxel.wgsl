@@ -53,13 +53,16 @@ fn froxel_light(frag: vec2<f32>, world: vec3<f32>, dir: vec3<f32>, radius: f32) 
         }
     }
     if engine_fog.lighting.w > 0.0 {
+        let encoded = u32(engine_fog.origin.w);
+        let budget = select(engine_lights.counts.x, max(encoded, 1u) - 1u, encoded > 0u);
         if engine_clusters.params.x == 1u {
-            for (var i = directional; i < engine_lights.counts.x; i++) {
+            let end = min(engine_lights.counts.x, directional + budget);
+            for (var i = directional; i < end; i++) {
                 sum += engine_fog.lighting.w * froxel_scatter(engine_lights.lights[i], world, dir, radius);
             }
         } else {
             let cluster = engine_cluster_index(frag, engine_view_depth(world));
-            let count = engine_clusters.counts[cluster];
+            let count = min(engine_clusters.counts[cluster], budget);
             let first = cluster * engine_clusters.dims.w;
             for (var i = 0u; i < count; i++) {
                 let light = engine_lights.lights[engine_cluster_lights[first + i]];

@@ -28,6 +28,7 @@ struct EngineFog {
     // with noise (m), w step count.
     noise: vec4<f32>,
     // xyz camera position in noise space (cells, wrapped; wind already applied).
+    // w local light budget plus one, or zero for all lights.
     origin: vec4<f32>,
     // x directional light intensity multiplier, y ambient intensity multiplier,
     // z distance covered by the froxel grid (m; 0 = no grid), w local light
