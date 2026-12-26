@@ -390,6 +390,29 @@ impl AcousticsService {
     /// `acoustics.request.invalid` for bad rates or settings, `acoustics.backend.unavailable`
     /// when the worker thread cannot start.
     pub fn new(config: ServiceConfig, publisher: AcousticPublisher) -> Result<Self> {
+        Self::create(config, publisher, Vec::new())
+    }
+
+    /// Enable bounded, per-slot reflection discovery caching in either service mode.
+    /// Listener visibility and gains are evaluated on every update.
+    ///
+    /// # Errors
+    /// Returns the same configuration and worker errors as [`Self::new`].
+    pub fn with_reflection_cache(
+        config: ServiceConfig,
+        publisher: AcousticPublisher,
+    ) -> Result<Self> {
+        let caches = std::iter::repeat_with(crate::image_source::ReflectionCache::default)
+            .take(crate::MAX_TRACED_SOURCES)
+            .collect();
+        Self::create(config, publisher, caches)
+    }
+
+    fn create(
+        config: ServiceConfig,
+        publisher: AcousticPublisher,
+        caches: Vec<crate::image_source::ReflectionCache>,
+    ) -> Result<Self> {
         if !(config.update_hz.is_finite() && config.update_hz > 0.0 && config.update_hz <= 240.0) {
             return Err(AcousticsError::new(
                 "acoustics.request.invalid",
@@ -420,7 +443,8 @@ impl AcousticsService {
                 hz: config.reverb_update_hz,
             },
         };
-        let engine = Engine::new(backends, config.preference, publisher, clock);
+        let mut engine = Engine::new(backends, config.preference, publisher, clock);
+        engine.reflection_caches = caches;
         let shared = Arc::new(Shared {
             inbox: Mutex::new(Inbox::default()),
             wake: Condvar::new(),

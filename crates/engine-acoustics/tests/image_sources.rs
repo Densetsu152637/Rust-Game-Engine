@@ -1,7 +1,7 @@
 //! Test 11: image-source counts, delays and occlusion in the shoebox.
 
 use engine_acoustics::direct::ListenerFrame;
-use engine_acoustics::image_source::{ImageSourceSettings, image_sources};
+use engine_acoustics::image_source::{ImageSourceSettings, ReflectionCache, image_sources};
 use engine_acoustics::reference::*;
 use engine_acoustics::*;
 
@@ -37,6 +37,94 @@ fn reflect(p: [f32; 3], wall: usize) -> [f32; 3] {
     let mut q = p;
     q[axis] = 2.0 * at - p[axis];
     q
+}
+
+#[test]
+fn bounded_paths_match_full_sort_at_ties_and_across_listener_motion() {
+    let wall = AcousticMaterial {
+        absorption: SHOEBOX_ABSORPTION,
+        scattering: 0.0,
+        transmission: [0.0; BANDS],
+    };
+    let world = shoebox_world([8.0; 3], wall).unwrap();
+    let source = [4.0; 3];
+    let mut listener = frame();
+    listener.position = source;
+    let tied = image_sources(&world, source, &listener, &settings(1));
+    assert_eq!(tied.len(), 6);
+    for pair in tied.windows(2) {
+        assert_eq!(pair[0].path.gains, pair[1].path.gains);
+        assert_eq!(pair[0].path.delay_s, pair[1].path.delay_s);
+        assert!(pair[0].planes < pair[1].planes);
+    }
+    for order in 1..=3 {
+        for max_paths in [1, 3, 8, 64, usize::MAX] {
+            let mut cache = ReflectionCache::default();
+            let s = ImageSourceSettings {
+                max_paths,
+                ..settings(order)
+            };
+            for position in [source, LISTENER, SOURCE] {
+                listener.position = position;
+                assert_eq!(
+                    cache.search(&world, source, &listener, &s),
+                    image_sources(&world, source, &listener, &s)
+                );
+            }
+            assert_eq!(cache.hits(), 2);
+        }
+    }
+}
+
+#[test]
+fn discovery_invalidates_on_world_pose_and_quality_changes() {
+    let mut builder = AcousticWorldBuilder::new(WorldLimits::default()).with_revision(1);
+    let wall = builder
+        .add_material(AcousticMaterial {
+            absorption: SHOEBOX_ABSORPTION,
+            scattering: 0.0,
+            transmission: [0.0; BANDS],
+        })
+        .unwrap();
+    let room = builder
+        .add_mesh(box_mesh([0.0; 3], SHOEBOX_DIMS_M, wall))
+        .unwrap();
+    builder
+        .add_instance(room, IDENTITY_AFFINE, Mobility::Static, 1)
+        .unwrap();
+    let panel = builder
+        .add_mesh(box_mesh([5.0, 0.0, 0.0], [5.1, 6.0, 8.0], wall))
+        .unwrap();
+    let id = builder
+        .add_instance(panel, IDENTITY_AFFINE, Mobility::Dynamic, 1)
+        .unwrap();
+    let mut world = builder.build().unwrap();
+    let mut other = world.clone();
+    let mut cache = ReflectionCache::default();
+    let mut s = settings(2);
+    let mut miss = |w: &AcousticWorld, source, s: &ImageSourceSettings| {
+        let actual = cache.search(w, source, &frame(), s);
+        assert_eq!(actual, image_sources(w, source, &frame(), s));
+        assert_eq!(cache.hits(), 0);
+    };
+    miss(&reference_shoebox(0.0).unwrap(), SOURCE, &s);
+    miss(&world, SOURCE, &s);
+    let mut open = IDENTITY_AFFINE;
+    open[3] = 12.0;
+    world.set_instance_transform(id, open).unwrap();
+    miss(&world, SOURCE, &s);
+    other.set_instance_transform(id, IDENTITY_AFFINE).unwrap();
+    miss(&other, SOURCE, &s);
+    miss(&other, LISTENER, &s);
+    s.er_rays /= 2;
+    miss(&other, LISTENER, &s);
+    s.order = 3;
+    miss(&other, LISTENER, &s);
+    s.max_paths = 1;
+    miss(&other, LISTENER, &s);
+    s.max_paths = 0;
+    miss(&other, LISTENER, &s);
+    assert_eq!(cache.retained_bytes(), size_of::<ReflectionCache>());
 }
 fn dist(a: [f32; 3], b: [f32; 3]) -> f32 {
     ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
@@ -142,6 +230,13 @@ fn an_occluded_image_path_is_rejected() {
         &settings(1),
     );
     let blocked = image_sources(&world, SOURCE, &frame(), &settings(1));
+    let mut cache = ReflectionCache::default();
+    let mut shifted = frame();
+    shifted.position[0] += 2.5;
+    let visible = cache.search(&world, SOURCE, &shifted, &settings(1));
+    assert_eq!(visible, image_sources(&world, SOURCE, &shifted, &settings(1)));
+    assert_eq!(cache.search(&world, SOURCE, &frame(), &settings(1)), blocked);
+    assert_eq!(cache.hits(), 1);
     let floor_delay = (dist(image, LISTENER) - dist(SOURCE, LISTENER)) / 343.0;
     assert_eq!(open.len(), 6);
     assert!(
