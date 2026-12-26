@@ -6,12 +6,12 @@ import unittest
 from opt_evidence import COUNTERS, METRICS, summarize
 
 
-def _fixture() -> dict:
+def _fixture(count: int = 41) -> dict:
     runs = []
     for index in range(10):
         frames = [
             {"cpu_ns": 100 + index, "sample": dict.fromkeys(COUNTERS) | {"state": tick}}
-            for tick in range(41)
+            for tick in range(count)
         ]
         runs.append({
             "variant": ("Baseline", "Candidate")[index % 2],
@@ -22,7 +22,17 @@ def _fixture() -> dict:
             **dict.fromkeys(METRICS, 100 + index),
         })
     return {
-        "conditions": {"device": "test", "debug_assertions": False, "workload": "boss"},
+        "conditions": {
+            "device": "test",
+            "debug_assertions": False,
+            "workload": "sea dragon full, fixed vs adaptive, pose interval 1",
+            "seed": 73,
+            "resolution": [0, 0],
+            "camera": "approach face, orbit to tail and back, retreat",
+            "os": "linux",
+            "arch": "x86_64",
+            "driver": None,
+        },
         "runs": runs,
         "baseline": dict.fromkeys(METRICS, [100, 108]),
         "candidate": dict.fromkeys(METRICS, [101, 109]),
@@ -57,9 +67,39 @@ class EvidenceTests(unittest.TestCase):
 
     def test_per_line_reports(self) -> None:
         """Validate multiple scenarios printed separately by a workload."""
-        raw = "\n".join(json.dumps({"report": _fixture()}) for _ in range(2))
-        text = summarize("opt_world_workers", raw, "test")
+        reports = []
+        for size in (10000, 60000):
+            report = _fixture(6)
+            report["conditions"].update(
+                workload=f"16x16 weighted grid, door edits, two goals, {size} agents",
+                seed=147,
+                camera="none",
+            )
+            reports.append(json.dumps({"report": report}))
+        text = summarize("opt_flow_fields", "\n".join(reports), "test")
         self.assertEqual(text.count("| Candidate |"), 2)
+
+    def test_conditions_are_required(self) -> None:
+        """Reject a missing field even when its required value is null."""
+        for field in _fixture()["conditions"]:
+            report = _fixture()
+            del report["conditions"][field]
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                summarize("opt_boss_lod", json.dumps(report), "test")
+
+    def test_boss_invocation(self) -> None:
+        """Smoke, unrelated and opposite-rate scenarios cannot stand in for a run."""
+        report = _fixture()
+        full = json.dumps(report)
+        report["conditions"]["workload"] = "sea dragon full, fixed vs adaptive, pose interval 2"
+        half = json.dumps(report)
+        self.assertIn("interval 2", summarize("opt_boss_lod-half-rate", half, "test"))
+        with self.assertRaises(ValueError):
+            summarize("opt_boss_lod-half-rate", full, "test")
+        for wrong in (half, full.replace("dragon full", "dragon smoke"),
+                      full.replace("sea dragon", "wrong"), full.replace("retreat", "static")):
+            with self.assertRaises(ValueError):
+                summarize("opt_boss_lod", wrong, "test")
 
     def test_truncated_sweep(self) -> None:
         """A partial sweep is not a successful full-size run."""

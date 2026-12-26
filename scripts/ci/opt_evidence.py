@@ -2,19 +2,54 @@
 
 import json
 import os
+import re
 import sys
 from html import escape
 from pathlib import Path
 
-# Number of sweep points and frames per repetition in each full example.
+# Invocation-specific full fixture contracts. Camera, resolution and seed are
+# checked alongside labels so a smoke report cannot replace a full sweep.
+BOSS_CAMERA = "approach face, orbit to tail and back, retreat"
+BOSS = "sea dragon full, fixed vs adaptive, pose interval "
 FULL = {
-    "opt_swarm_simulation": (4, 120),
-    "opt_swarm_extraction": (4, 100),
-    "opt_flow_fields": (2, 6),
-    "opt_reflection_search": (12, 120),
-    "opt_boss_lod": (1, 41),
-    "opt_instance_upload": (12, 30),
-    "opt_world_lods": (1, 360),
+    # frames, seed, resolution, camera, expected workload labels
+    "opt_swarm_simulation": (
+        120, 42, [0, 0], "none",
+        {f"{n} agents, {p}% moving, 2 workers" for n in (10000, 60000) for p in (20, 100)},
+    ),
+    "opt_swarm_extraction": (
+        100, 7189, [0, 0], "fixed at z=6",
+        {f"{n} agents, {p}% moving, full vs rigid" for n in (10000, 60000) for p in (1, 100)},
+    ),
+    "opt_flow_fields": (
+        6, 147, [0, 0], "none",
+        {f"16x16 weighted grid, door edits, two goals, {n} agents" for n in (10000, 60000)},
+    ),
+    "opt_reflection_search": (
+        120, 73, [0, 0], "walk down aisle, open door halfway",
+        {(s, order, rays) for s in (1, 8) for order in (1, 2, 3) for rays in (256, 2048)},
+    ),
+    "opt_boss_lod": (41, 73, [0, 0], BOSS_CAMERA, {BOSS + "1"}),
+    "opt_boss_lod-half-rate": (41, 73, [0, 0], BOSS_CAMERA, {BOSS + "2"}),
+    "opt_instance_upload": (
+        30, 7123, [1920, 1080], "fixed synthetic masks",
+        {f"{n} instances, {motion}, full vs dirty uploads"
+         for n in (10000, 60000) for motion in ("Static", "Sparse", "Dense", "Reorder")}
+        | {f"{n} agents, {m} materials, single vs grouped draws"
+           for n in (10000, 60000) for m in (1, 16)},
+    ),
+    "opt_world_lods": (
+        360, 473, [1920, 1080], "return flight with cut",
+        {"64x64 hills, buildings and bridges, single vs projected"},
+    ),
+    "opt_world_workers": (
+        120, 48, [0, 0], "diagonal, teleport, return",
+        {"65536 cells, full scan vs indexed planning"},
+    ),
+    "opt_world_cache": (
+        64, 73, [0, 0], "out and back",
+        {"32 hills, 128x128 quads, empty vs primed disk"},
+    ),
 }
 METRICS = {"median_ns": 50, "p95_ns": 95, "p99_ns": 99}
 COUNTERS = (
@@ -67,19 +102,43 @@ def _ranges(report: dict, offset: int) -> str:
     return " | ".join(result)
 
 
-def _rows(report: dict, device: str, expected: int | None) -> list[str]:
-    conditions = report["conditions"]
-    if conditions["device"] != device or conditions["debug_assertions"] is not False:
+def _scenario(example: str, conditions: dict, device: str) -> str | tuple[int, ...]:
+    _, seed, resolution, camera, _ = FULL[example]
+    expected = {
+        "device": device,
+        "os": "linux",
+        "arch": "x86_64",
+        "driver": None,
+        "camera": camera,
+        "seed": seed,
+        "resolution": resolution,
+    }
+    if not device.strip() or conditions.get("debug_assertions") is not False:
         raise ValueError("expected a release run on the selected CPU")
-    label = conditions["workload"]
-    if not isinstance(label, str) or not label.strip():
+    if any(k not in conditions or conditions[k] != v for k, v in expected.items()):
+        raise ValueError(f"missing or incorrect conditions for {example}")
+    _unsigned(conditions["seed"])
+    for dimension in conditions["resolution"]:
+        _unsigned(dimension)
+    label = conditions.get("workload")
+    if not isinstance(label, str):
         raise ValueError("missing scenario label")
+    if example == "opt_reflection_search":
+        match = re.fullmatch(
+            r"hall, (\d+) sources, ImageSourceSettings \{ order: (\d+), er_rays: (\d+), .*\}",
+            label,
+        )
+        if not match:
+            raise ValueError("invalid reflection search settings")
+        return tuple(map(int, match.groups()))
+    return label
+
+
+def _rows(report: dict, count: int) -> list[str]:
+    label = report["conditions"]["workload"]
     runs = report["runs"]
     if not isinstance(runs, list) or len(runs) != 10:
         raise ValueError("expected five pairs")
-    count = expected or _unsigned(runs[0]["count"])
-    if not 1 <= count <= 10_000:
-        raise ValueError("invalid frame count")
     reference = None
     for index, run in enumerate(runs):
         states = _check_run(run, ("Baseline", "Candidate")[index % 2], count)
@@ -101,12 +160,14 @@ def summarize(example: str, raw: str, device: str) -> str:
         data = json.loads(line)
         for item in data if isinstance(data, list) else [data]:
             reports.append(item.get("report", item.get("replay", item)))
-    scenarios, frames = FULL.get(example, (None, None))
-    if not reports or (scenarios and len(reports) != scenarios):
+    if example not in FULL:
+        raise ValueError(f"unknown invocation {example}")
+    frames, _, _, _, labels = FULL[example]
+    if len(reports) != len(labels):
         raise ValueError(f"unexpected number of scenarios in {example}")
-    if scenarios and len({r["conditions"]["workload"] for r in reports}) != scenarios:
-        raise ValueError(f"duplicate scenario in {example}")
-    rows = [row for report in reports for row in _rows(report, device, frames)]
+    if {_scenario(example, r.get("conditions", {}), device) for r in reports} != labels:
+        raise ValueError(f"wrong or duplicate scenario for {example}")
+    rows = [row for report in reports for row in _rows(report, frames)]
     return "\n".join([
         f"#### {example} CPU wall time in ns, min–max over five runs",
         "",

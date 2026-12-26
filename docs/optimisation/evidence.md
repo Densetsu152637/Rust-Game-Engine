@@ -29,8 +29,10 @@ setup and both variants together. Missing per-frame counters remain null.
 See [the replay protocol](timings.md) for timing boundaries. The CPU examples
 do not measure physical GPU time, texture residency or combined workload cost.
 
-The reader checks the CPU label, release assertions, full sweep and frame
-counts for the seven established examples, alternating order, identical
+The reader checks the CPU label, Linux x86-64 target, release assertions,
+seed, camera, resolution, null GPU driver, full scenario labels and frame
+counts. The two boss invocations require distinct pose intervals. The reader
+also checks alternating order, identical
 per-frame state digests, nonnegative counters, memory peaks and percentile
 ranges. A failed comparison, malformed output, timeout or missing required
 example fails the job. Partial files from failed jobs are diagnostic only.
@@ -38,8 +40,10 @@ example fails the job. Partial files from failed jobs are diagnostic only.
 The world job also looks for `opt_world_workers` and `opt_world_cache` as
 single-file or directory examples. Absent examples are listed as unavailable.
 When present they must accept `--full`, read `REPLAY_CPU` and emit one or
-more replay reports, directly or under `report` or `replay`. Their frame
-counts are checked for consistency across runs.
+more replay reports, directly or under `report` or `replay`. The full worker example
+uses 65,536 cells for 120 frames. The cache example uses 32 hills of
+128 by 128 quads for 64 frames. Update the reader and its tests when
+changing any fixture's label, settings or sweep.
 
 ## Software Vulkan
 

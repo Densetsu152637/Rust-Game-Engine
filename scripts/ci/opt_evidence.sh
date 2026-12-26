@@ -6,14 +6,14 @@ cpu() {
     local package=$1 example=$2
     shift 2
     local label=$example
-    if (( $# )); then label="$example-$1"; fi
+    if (( $# )); then label="$example${1#-}"; fi
     local output="evidence/$label.jsonl"
     printf '%s\n' "$package $example --full $*" >> evidence/commands.txt
     timeout -k 30s 50m cargo build --locked --release -p "$package" --example "$example"
     df -h . >> evidence/host.txt
     timeout -k 30s 30m /usr/bin/time -f 'process_peak_rss_kib=%M' -o "evidence/$label.rss" \
         "target/release/examples/$example" --full "$@" > "$output"
-    python3 scripts/ci/opt_evidence.py "$example" "$output" > "evidence/$label.md"
+    python3 scripts/ci/opt_evidence.py "$label" "$output" > "evidence/$label.md"
     cat "evidence/$label.md" >> "$GITHUB_STEP_SUMMARY"
 }
 
