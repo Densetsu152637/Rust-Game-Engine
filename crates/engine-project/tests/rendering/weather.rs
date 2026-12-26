@@ -143,7 +143,8 @@ fn weather_wind_moves_the_flakes_without_changing_the_particle_budget() {
     let a = vertices(&calm);
     let b = vertices(&windy);
     assert_eq!(a.len(), b.len());
-    for (one, two) in a.chunks_exact(4).zip(b.chunks_exact(4)) {
+    assert!(a.len().is_multiple_of(4));
+    for (one, two) in a.as_chunks::<4>().0.iter().zip(b.as_chunks::<4>().0) {
         let moved = (center(two) - center(one)).rem_euclid(14.0);
         assert!((moved - 0.05).abs() < 0.00001);
     }
