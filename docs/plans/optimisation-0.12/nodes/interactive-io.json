@@ -1,0 +1,36 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "interactive-io",
+      "text": "Audit editor, import, graph, project document and MCP reads and writes. Submit whole blocking operations from responsive paths to the existing I/O pool, leaving native async paths and isolated CLI workers alone."
+    },
+    {
+      "done": false,
+      "origin": "interactive-io",
+      "text": "Trace repeated open, import, graph creation, failed registration and atomic save. Preserve confinement, rollback, request ordering and error handling."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "asset-pack",
+    "graph-authoring",
+    "io-workers"
+  ],
+  "group": "assets",
+  "id": "interactive-io",
+  "issues": [],
+  "kind": "pr",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "paths": [
+    "crates/engine-editor/src"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "Isolate blocking editor and automation operations from compute"
+}

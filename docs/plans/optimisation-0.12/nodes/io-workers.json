@@ -9,6 +9,11 @@
       "done": false,
       "origin": "io-workers",
       "text": "Route world reads and cache operations through reusable workers. Compare cold and warm priority delay and prove saturation never blocks a frame or spawns per request."
+    },
+    {
+      "done": false,
+      "origin": "io-workers",
+      "text": "Submit admitted blocking operations directly to Bevy IoTaskPool. Demonstrate compute progress while file workers stall, including pool bootstrap and single-worker configurations."
     }
   ],
   "aliases": [],
