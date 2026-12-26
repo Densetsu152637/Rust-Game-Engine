@@ -85,7 +85,12 @@ fn teardown(world: &mut World, partition: &mut Partition) {
     for id in ids {
         despawn_cell(world, partition, id);
     }
-    let proxies: Vec<CellId> = partition.proxies.keys().copied().collect();
+    let proxies: Vec<CellId> = partition
+        .proxies
+        .keys()
+        .chain(partition.handoffs.keys())
+        .copied()
+        .collect();
     for id in proxies {
         remove_proxy(world, partition, id);
     }
@@ -107,7 +112,7 @@ pub(super) fn despawn_cell(world: &mut World, partition: &mut Partition, id: Cel
         return 0;
     };
     let spawned = std::mem::take(&mut cell.spawned);
-    let count = spawned.len();
+    let count = spawned.len() + partition.handoffs.get(&id).map_or(0, Vec::len);
     for (entity_id, entity) in spawned {
         despawn_owned(world, &entity_id, entity);
     }

@@ -2,6 +2,7 @@
 //! the world, unloading and HLOD proxies. Origin rebasing is owned by `world::coordinates`:
 //! it shifts the cell roots and proxies like every other root entity, so this module only
 //! reads `WorldOrigin` when it converts between absolute and local positions.
+mod handoff;
 mod load;
 mod proxy;
 mod reconcile;
@@ -57,7 +58,7 @@ pub struct StreamingRuntime {
 
 struct CellRt {
     file: String,
-    hlod: Option<String>,
+    hlod: Option<engine_streaming::HlodProxy>,
     layer: String,
     name: String,
     spawned: Vec<(String, Entity)>,
@@ -91,7 +92,11 @@ pub(super) struct Partition {
     running: BTreeMap<CellId, u64>,
     ready: BTreeMap<CellId, JobResult>,
     next_generation: u64,
-    proxies: BTreeMap<CellId, (String, Entity)>,
+    proxies: BTreeMap<CellId, (String, Entity, usize)>,
+    handoffs: BTreeMap<CellId, Vec<(String, Entity)>>,
+    failed_levels: BTreeSet<(CellId, usize)>,
+    has_levels: bool,
+    proxy_views: Vec<engine_streaming::ProxyView>,
     bad_proxies: BTreeSet<CellId>,
     /// Proxy meshes by file with the clock value of their last use (LRU).
     mesh_cache: BTreeMap<String, (Arc<Mesh>, u64)>,
@@ -151,7 +156,7 @@ impl Partition {
                 cell_id,
                 CellRt {
                     file: cell.file.clone(),
-                    hlod: cell.hlod.as_ref().map(|h| h.file.clone()),
+                    hlod: cell.hlod.clone(),
                     layer: cell.layer.clone(),
                     name: cell_name(cell.key, &cell.layer),
                     spawned: Vec::new(),
@@ -171,6 +176,13 @@ impl Partition {
             ready: BTreeMap::new(),
             next_generation: 0,
             proxies: BTreeMap::new(),
+            handoffs: BTreeMap::new(),
+            failed_levels: BTreeSet::new(),
+            proxy_views: Vec::new(),
+            has_levels: manifest
+                .cells
+                .iter()
+                .any(|cell| cell.hlod.as_ref().is_some_and(|h| !h.levels.is_empty())),
             bad_proxies: BTreeSet::new(),
             mesh_cache: BTreeMap::new(),
             mesh_clock: 0,
@@ -216,7 +228,7 @@ impl Partition {
                 state: self.streamer.state(*id).unwrap_or(CellState::Unloaded),
                 pinned: self.streamer.is_pinned(*id),
                 entities: cell.spawned.len(),
-                proxy_visible: self.proxies.contains_key(id),
+                proxy_visible: self.proxies.contains_key(id) || self.handoffs.contains_key(id),
             })
             .collect()
     }
@@ -259,7 +271,7 @@ impl Partition {
             pinned: counts.pinned,
             in_flight: self.running.len(),
             loaded_entities,
-            proxies: self.proxies.len(),
+            proxies: self.proxies.len() + self.handoffs.len(),
             sources: self.sources,
             started_last_tick: self.stats.started,
             applied_last_tick: self.stats.applied,

@@ -17,6 +17,19 @@ pub const MAX_CELLS: usize = 65_536;
 const MAX_NAME: usize = 64;
 const MAX_PATH: usize = 260;
 
+/// A coarser cell-local mesh with the same boundary as the base proxy.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HlodLevel {
+    /// Project-relative mesh file.
+    pub file: String,
+    /// Upper bound on geometric deviation from the base proxy in millimetres.
+    pub error_mm: u32,
+    /// Triangle count, if known.
+    #[serde(default)]
+    pub triangles: u32,
+}
+
 /// A merged, simplified stand-in mesh for a cell that is not loaded.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -29,6 +42,9 @@ pub struct HlodProxy {
     /// Triangles of the merged cell content before simplification.
     #[serde(default)]
     pub source_triangles: u32,
+    /// Optional coarser levels, ordered by strictly increasing positive error.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub levels: Vec<HlodLevel>,
 }
 
 /// One cell (or one data layer of one cell).
@@ -153,6 +169,17 @@ impl PartitionManifest {
             check_path(&cell.file)?;
             if let Some(hlod) = &cell.hlod {
                 check_path(&hlod.file)?;
+                if hlod.levels.len() > 8 {
+                    return bad(format!("cell {} exceeds eight extra HLOD levels", cell.key));
+                }
+                let mut previous = 0;
+                for level in &hlod.levels {
+                    check_path(&level.file)?;
+                    if level.error_mm <= previous {
+                        return bad(format!("cell {} needs increasing HLOD errors", cell.key));
+                    }
+                    previous = level.error_mm;
+                }
             }
         }
         Ok(())

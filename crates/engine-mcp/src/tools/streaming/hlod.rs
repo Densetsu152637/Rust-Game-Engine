@@ -289,6 +289,7 @@ pub(super) fn hlod(cx: &ToolContext<'_>, args: &Map<String, Value>) -> ToolOutco
                 file: path.clone(),
                 triangles: triangles as u32,
                 source_triangles: source_triangles as u32,
+                levels: Vec::new(),
             },
         ));
         outputs.push((path, output));
