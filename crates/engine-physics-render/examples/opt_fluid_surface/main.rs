@@ -165,11 +165,7 @@ impl Run {
 
 fn main() -> BoxResult<()> {
     let full = std::env::args().any(|arg| arg == "--full");
-    let (size, frames) = if full {
-        ([1024; 2], 60)
-    } else {
-        ([128; 2], 3)
-    };
+    let (size, frames) = if full { ([1024; 2], 60) } else { ([128; 2], 3) };
     let mut options = WgpuOptions::default();
     let timing = DeviceFeatureRequest::new("fluid").prefer(wgpu::Features::TIMESTAMP_QUERY);
     options.requirements.request(timing)?;
