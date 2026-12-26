@@ -874,3 +874,46 @@ fn presentation_follows_the_game_setting_across_redraws() {
     runner.finish(Ok(())).unwrap();
     trace.edit(|events| assert_eq!(events.modes, [Fifo, Immediate, Fifo]));
 }
+
+#[test]
+fn custom_presenter_receives_fresh_fractions_on_the_held_job() {
+    use engine_render_pipeline::PresentationInterpolation;
+
+    let trace = Trace::default();
+    let mut runner = runner(5, &trace, |_, _| {});
+    let sprite = runner.runtime.entity("sprite").unwrap();
+    let world = runner.runtime.app_mut().world_mut();
+    world
+        .entity_mut(sprite)
+        .insert(crate::InterpolatePosition::default());
+    let samples = Arc::new(Mutex::new(Vec::new()));
+    let received = samples.clone();
+    let present = move |world: &World| {
+        let motion = world.resource::<PresentationInterpolation>();
+        let pair = motion.positions["sprite"];
+        let previous = pair.previous.map(|position| position[0]);
+        let mut values = received.lock().unwrap();
+        values.push((previous, pair.current[0], motion.fraction));
+        shown()
+    };
+    attach(&mut runner, &trace, GENEROUS, present, || {});
+    redraw(&mut runner, 1).unwrap();
+    let world = runner.runtime.app_mut().world_mut();
+    world.get_mut::<Transform>(sprite).unwrap().position[0] = 1.0;
+    redraw(&mut runner, 1).unwrap();
+    let step = FrameStep {
+        ticks: 0,
+        alpha: 0.75,
+        dropped: 0.0,
+    };
+    redraw_step(&mut runner, step).unwrap();
+    runner.finish(Ok(())).unwrap();
+    assert_eq!(
+        *samples.lock().unwrap(),
+        [
+            (None, 0.0, 1.0),
+            (Some(0.0), 1.0, 0.25),
+            (Some(0.0), 1.0, 0.75)
+        ]
+    );
+}

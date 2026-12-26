@@ -50,7 +50,14 @@ impl DesktopRunner {
         self.access = Some(AccessBridge::new(event_loop, &window));
         let in_place = self.open_surface(window, &frame)?;
         // Re-extract after readiness so the first presented frame can use SDF.
-        let frame = self.runtime.extract_scene_frame()?;
+        let mut frame = self.runtime.extract_scene_frame()?;
+        self.history.record(
+            frame.sprites.clone(),
+            self.runtime.scene_revision(),
+            self.runtime.app().world(),
+        )?;
+        self.history
+            .present(&mut frame, 1.0, self.runtime.app_mut().render_world_mut());
         // Failure to initialize the controller service is propagated. A
         // service with no connected gamepad is valid and still polls hotplug.
         self.gamepads = Some(Gamepads::new()?);
@@ -71,7 +78,7 @@ impl DesktopRunner {
                 self.timing.attach(&mut host);
                 self.surface = Some(Host::InPlace(host));
             }
-            None => self.present_first_frame(frame.clone())?,
+            None => self.present_first_frame(frame)?,
         }
         self.scene_revision = self.runtime.scene_revision();
         if let Some(window) = self.surface.as_ref().and_then(Host::window) {
@@ -80,8 +87,6 @@ impl DesktopRunner {
         }
         // Tick zero is the first frame to blend from. Startup time (device
         // creation, shader compilation) is not simulated.
-        self.history
-            .push(frame.sprites, self.runtime.scene_revision());
         self.pacer.reset();
         self.last_frame = Instant::now();
         Ok(())
@@ -145,6 +150,7 @@ impl ApplicationHandler for DesktopRunner {
                 self.fail(event_loop, error);
             }
             self.present_skipped = false;
+            self.history.reset_motion();
             self.pacer.reset();
             self.timing.skipped();
             self.last_frame = Instant::now();
@@ -210,6 +216,7 @@ impl ApplicationHandler for DesktopRunner {
         }
         let result = match event {
             WindowEvent::Occluded(occluded) => {
+                self.history.reset_motion();
                 self.occluded = occluded;
                 Ok(())
             }
@@ -218,6 +225,12 @@ impl ApplicationHandler for DesktopRunner {
                 Ok(())
             }
             WindowEvent::Resized(size) => {
+                if size.width == 0
+                    || size.height == 0
+                    || self.surface.as_ref().is_some_and(Host::is_suspended)
+                {
+                    self.history.reset_motion();
+                }
                 self.present_skipped = false;
                 #[allow(clippy::unwrap_used)] // Invariant: else returned above.
                 let host = self.surface.as_mut().unwrap();

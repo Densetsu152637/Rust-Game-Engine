@@ -29,6 +29,12 @@ use engine_project::{
 use std::borrow::Cow;
 use std::collections::HashMap;
 
+#[cfg(test)]
+mod conveyor;
+mod tracks;
+
+pub use tracks::{InterpolatePosition, InterpolationPaused};
+
 /// A one-tick displacement larger than this many screens (the camera's logical
 /// size over its pixels per unit) is a teleport, not motion, and is not blended.
 const TELEPORT_SCREENS: f32 = 1.0;
@@ -137,6 +143,7 @@ pub struct FrameHistory {
     previous: Option<RenderFrame>,
     current: Option<RenderFrame>,
     scene_revision: u64,
+    tracks: tracks::Tracks,
 }
 
 impl FrameHistory {
@@ -268,6 +275,40 @@ mod tests {
         for (x, y) in a.iter().zip(&b) {
             assert!((x - y).abs() < 1e-5, "{a:?} != {b:?}");
         }
+    }
+
+    #[test]
+    fn resetting_tracks_preserves_untracked_mesh_interpolation() {
+        use bevy_ecs::prelude::World;
+        use engine_project::{Transform, rendering3d::SceneRenderFrame, runtime::AuthoredId};
+
+        let mut world = World::new();
+        let tracked = world
+            .spawn((
+                AuthoredId {
+                    id: "tracked".into(),
+                    name: "Tracked".into(),
+                },
+                Transform::default(),
+                InterpolatePosition::default(),
+            ))
+            .id();
+        let mut history = FrameHistory::default();
+        for x in [0.0, 1.0] {
+            let position = [x, 0.0, 0.0];
+            world.get_mut::<Transform>(tracked).unwrap().position = position;
+            let draws = vec![
+                sprite("mesh:tracked", position, false, 16.0),
+                sprite("mesh:legacy", position, false, 16.0),
+            ];
+            history.record(frame(false, draws), 0, &world).unwrap();
+        }
+        history.reset_motion();
+        let overlay = history.frame_at(0.25).unwrap().into_owned();
+        let mut scene = SceneRenderFrame::from(overlay);
+        history.present(&mut scene, 0.25, &mut World::new());
+        assert_eq!(drawn(&scene.sprites, "mesh:tracked")[0], 1.0);
+        assert_eq!(drawn(&scene.sprites, "mesh:legacy")[0], 0.25);
     }
 
     #[test]

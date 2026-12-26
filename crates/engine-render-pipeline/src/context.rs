@@ -4,6 +4,7 @@
 use crate::error::{Context, Error, Result, bail, ensure};
 use crate::feature::Stage;
 use crate::instancing::DrawStats;
+use crate::presentation_motion::PresentationInterpolation;
 use crate::shader::ShaderComposer;
 use crate::targets::{FrameTargets, Target};
 use crate::view::{ViewData, Viewport};
@@ -156,6 +157,11 @@ pub struct FeatureContext<'a> {
 }
 
 impl<'a> FeatureContext<'a> {
+    /// Tick positions and redraw fraction supplied by the presenter, if available.
+    pub fn interpolation(&self) -> Option<&PresentationInterpolation> {
+        self.world?.get_resource()
+    }
+
     /// Name of the running feature.
     pub fn feature_name(&self) -> &str {
         self.name
