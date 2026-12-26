@@ -4,6 +4,8 @@
 
 #### Added
 
+- Choose from ten camera weather presets with timed transitions, wind, shelter, adjustable render budgets, optional lightning and generated delayed thunder.
+
 - GPU acoustic backends can opt into reusing completed trace, probe and readback buffers with `GpuBackend::with_buffer_reuse()`.
 - Package static textures and mesh LODs with verified, independently readable mip and buffer ranges while retaining the original assets.
 - Import embedded and external JPEG textures in glTF scenes and set a custom macOS bundle identifier in the Release workflow.
@@ -48,6 +50,8 @@
 - Added opt-in indexed world streaming with up to four shared scene readers. Background loads now reuse readers and discard cancelled results.
 
 #### Changed
+
+- Ease the Farwake sunrise, diffuse light through all three cloud banks and hold the title alone on black. Add optional sky reuse for faster ocean rendering.
 
 - Desktop DLSS Frame Generation now queues interpolation asynchronously, skips missed presentation slots and supports an optional output FPS cap.
 - World streaming shares persistent Bevy I/O workers with bounded task and byte admission, including before CPU affinity setup.
