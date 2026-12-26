@@ -9,6 +9,11 @@
       "done": false,
       "origin": "save-slots",
       "text": "Prove a completed deletion cannot resurrect the slot or affect another slot. Test simulated write failures and document recovery."
+    },
+    {
+      "done": false,
+      "origin": "save-slots",
+      "text": "Define a durable deletion commit point. Inject interruptions after every durable step and reopen. Before commit the old slot must be intact, after commit it must stay deleted. Neighbouring slots are unchanged."
     }
   ],
   "aliases": [],

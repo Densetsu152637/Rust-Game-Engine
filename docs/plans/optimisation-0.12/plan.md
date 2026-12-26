@@ -232,6 +232,7 @@ Acceptance:
 Acceptance:
 - [ ] An approach, orbit and retreat vary face, body and limb detail independently without cracks or visible oscillation. Missing levels retain a coarse fallback.
 - [ ] Keep one gameplay identity, skeleton and collision state. Count deformed vertices, shadow triangles and transition spikes.
+- [ ] Run the full generated boss with at least 2 million source triangles and record visible detail and triangle counts through close-up and retreat.
 
 ### caustics: Project bounded refractive caustics onto lit receivers
 
@@ -352,6 +353,7 @@ Acceptance:
 Acceptance:
 - [ ] Measure bytes uploaded and allocations for static, sparse and reordered instances. Fall back to full uploads after unstable ordering or heavy churn.
 - [ ] Exercise two views and frames in flight with Hi-Z on and off. Preserve transparent order and opaque visibility without overwriting live buffers.
+- [ ] Compare grouped instancing against one draw per compatible agent at 10k and 60k. Require fewer draws, identical visibility and preserved transparency order.
 
 ### interpolation: Expose presentation interpolation to custom rendering features
 
@@ -472,6 +474,7 @@ Acceptance:
 Acceptance:
 - [ ] Remove primary and recovery copies under the slot lock. Handle missing slots, invalid paths, concurrent access and interruption.
 - [ ] Prove a completed deletion cannot resurrect the slot or affect another slot. Test simulated write failures and document recovery.
+- [ ] Define a durable deletion commit point. Inject interruptions after every durable step and reopen. Before commit the old slot must be intact, after commit it must stay deleted. Neighbouring slots are unchanged.
 
 ### shadow-culling: Cull shadow casters by light and reuse unchanged static shadow maps
 
@@ -572,6 +575,7 @@ Acceptance:
 Acceptance:
 - [ ] Budget texture residency and per-frame uploads. Retain a coarse mip while detail loads and evict only resources safe to release.
 - [ ] Measure peak memory, sharpness and p99 frame time through repeated close-ups. Test cancellation, oversized sources and missing mip data.
+- [ ] Exercise eight distinct 4096 by 4096 RGBA8 textures against a 128 MiB residency budget. Stream a sharp close-up, evict on retreat and return to the same detail without exceeding the budget.
 
 ### timings: Profile individual systems and callbacks and record replay costs
 

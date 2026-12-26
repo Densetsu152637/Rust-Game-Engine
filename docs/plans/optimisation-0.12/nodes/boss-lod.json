@@ -9,6 +9,11 @@
       "done": false,
       "origin": "boss-lod",
       "text": "Keep one gameplay identity, skeleton and collision state. Count deformed vertices, shadow triangles and transition spikes."
+    },
+    {
+      "done": false,
+      "origin": "boss-lod",
+      "text": "Run the full generated boss with at least 2 million source triangles and record visible detail and triangle counts through close-up and retreat."
     }
   ],
   "aliases": [],
