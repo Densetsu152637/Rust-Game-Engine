@@ -209,8 +209,15 @@ pub fn default_icon() -> Result<Vec<u8>> {
 ///
 /// # Errors
 ///
-/// Returns an I/O failure writing into `appdir`, or the failure of [`default_icon`].
+/// Returns an I/O failure, an invalid Linux DLSS-G package input, or the
+/// failure of [`default_icon`].
 pub fn write_appdir_files(appdir: &Path, display_name: &str) -> Result<String> {
+    let plugin = super::archive::linux_fg_library();
+    prepare_appdir(appdir, display_name, plugin.as_deref())
+}
+
+fn prepare_appdir(appdir: &Path, display_name: &str, fg: Option<&Path>) -> Result<String> {
+    super::archive::stage_linux_fg(appdir, fg)?;
     let id = sanitize_id(display_name);
     fs::write(appdir.join("AppRun"), APP_RUN)?;
     fs::write(
@@ -473,6 +480,26 @@ mod tests {
         )
         .unwrap();
         assert_eq!(found.runtime_file, Some(runtime));
+    }
+
+    #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+    #[test]
+    fn appdir_places_only_the_requested_plugin_beside_runtime() {
+        let sdk = tempfile::tempdir().unwrap();
+        let name = "libnvidia-ngx-dlssg.so.310.9.16";
+        let plugin = sdk.path().join(name);
+        let data = super::super::archive::tests::plugin_header();
+        fs::write(&plugin, data).unwrap();
+        fs::write(sdk.path().join("private"), b"unrelated").unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        fs::write(root.join("runtime"), b"host").unwrap();
+        prepare_appdir(root, "Game", None).unwrap();
+        assert!(!root.join(name).exists());
+        prepare_appdir(root, "Game", Some(&plugin)).unwrap();
+        assert_eq!(fs::read(root.join(name)).unwrap(), data);
+        assert!(!root.join("private").exists());
+        assert!(prepare_appdir(root, "Game", Some(&plugin)).is_err());
     }
 
     #[test]

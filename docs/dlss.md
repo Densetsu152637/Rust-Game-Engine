@@ -54,11 +54,27 @@ before NGX loads. For Super Resolution, the runtime directory contains `nvngx_dl
 `libnvidia-ngx-dlss.so.310.9.16` on Linux. The Linux name is deliberately pinned
 to the SDK version this bridge was built against; a different runtime version
 needs that name updated in `native.rs` after it is validated. Frame generation
-needs `nvngx_dlssg.dll` (Windows only checked;
-`libnvidia-ngx-dlssg.so.<ver>` on Linux is unvalidated). Missing or malformed
-files fail before native loading. This header check is not a signature check; use only trusted
-NVIDIA packages. The tested Windows runtime's Authenticode signature was valid
+needs `nvngx_dlssg.dll` on Windows or `libnvidia-ngx-dlssg.so.310.9.16` on
+Linux. Preflight rejects missing files and checks only the MZ or ELF magic
+bytes. A matching prefix proves neither loadability nor authenticity.
+Use trusted NVIDIA packages. The tested Windows runtime's Authenticode signature was valid
 and belonged to NVIDIA Corporation.
+
+### Optional Linux Frame Generation packaging
+
+On Linux, set `ENGINE_PACKAGE_DLSSG` for a single zip, tar.gz or AppImage
+export to the absolute path of your verified `libnvidia-ngx-dlssg.so.310.9.16`.
+The packager checks the pinned name, ELF header and host machine type, then
+copies that file beside the executable. Missing or invalid inputs stop export.
+Leave it unset to omit the plugin. Neither SDK discovery nor `NGX_RUNTIME_DIR`
+opts into redistribution. Confirm redistribution rights and include any
+required notices before shipping. Directory, depot and non-Linux exports
+are unchanged.
+
+Use a runtime built with DLSS support. Leave the runtime directory override
+unset to search beside the executable and use a writable log directory outside
+the AppImage. This option supplies FG only. Combined SR and FG runs also
+need the SR plugin in the same runtime directory.
 
 ## Device and lifetime contract
 
@@ -485,8 +501,36 @@ the simulation step. Use `..Default::default()` in existing config literals.
 - Reflex integration. The Vulkan low-latency extension needs device negotiation,
   a latency-enabled native swapchain and coordinated simulation/present markers.
   The current wgpu surface path does not configure these.
-- Linux runtime packaging (`libnvidia-ngx-dlssg.so.<ver>`, unvalidated);
-- image-quality validation (disocclusion, transparency, UI, camera motion).
+- Linux hardware validation of the packaged runtime (Vulkan device required);
+- visual review of representative game content alongside the metrics below.
+
+### Frame Generation image-quality checks
+
+With the SDK, Vulkan headers, both runtime plugins and a writable NGX log
+directory configured as above, run the offscreen test on an RTX Vulkan device.
+
+```sh
+cargo test -p engine-desktop --locked --features dlss --test frame_generation -- --ignored --nocapture --test-threads=1
+```
+
+Record the GPU, driver, OS, SDK version and printed measurements. The 640×384
+test checks camera-pan centroid error below two pixels and a white HUD with
+exact centre and edge samples within two byte levels of the real frame.
+For 2× generation it compares a generated midpoint with a native render.
+A moving red triangle reveals a blue pane over a green panel. Compare the
+pixels that change from red to blended across the two real frames in sRGB
+byte values. The native midpoint splits this strip into two regions so
+copying either endpoint fails. Also check the stationary blended area.
+
+| Region | Minimum pixels | Mean absolute RGB error |
+| --- | ---: | ---: |
+| Newly visible behind the triangle | 100 | < 50 |
+| Still covered by the triangle at midpoint | 100 | < 50 |
+| Blended at both endpoints | 1,000 | < 5 |
+
+These are regression thresholds for a synthetic scene. The exposed strip
+allows more error for the interpolated silhouette. No Linux GPU result is
+claimed until the hardware test runs with a working Vulkan driver.
 
 ## Evidence and architecture decision
 
