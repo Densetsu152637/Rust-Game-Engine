@@ -1,0 +1,38 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "rt-guide-buffers",
+      "text": "Matched diffuse and specular albedo, normal and roughness outputs and noisy lighting are available to reconstruction before denoising."
+    },
+    {
+      "done": false,
+      "origin": "rt-guide-buffers",
+      "text": "Check frame sizes, formats, resize and fallback without changing default rendering."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-render-rt"
+  ],
+  "group": "dlss-completion",
+  "id": "rt-guide-buffers",
+  "issues": [],
+  "kind": "pr",
+  "notes": "",
+  "paths": [
+    "crates/engine-desktop/src/renderer/rt",
+    "crates/engine-desktop/src/renderer/rt.rs",
+    "crates/engine-render-pipeline/src",
+    "crates/engine-render-rt",
+    "docs/rendering-raytracing.md"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "few-medium",
+  "status": "pending",
+  "title": "Produce material guide buffers for ray reconstruction"
+}

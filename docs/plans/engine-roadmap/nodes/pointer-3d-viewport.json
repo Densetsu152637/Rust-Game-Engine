@@ -22,16 +22,20 @@
   "paths": [
     "crates/engine-desktop/src/camera.rs",
     "crates/engine-desktop/src/input",
+    "crates/engine-desktop/src/runner/desktop.rs",
+    "crates/engine-desktop/src/runner/desktop/pipelined_tests.rs",
     "crates/engine-project-core/src/input",
     "docs/custom-input.md"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#203"
+  ],
   "repos": [
     "Densetsu152637/Rust-Game-Engine"
   ],
   "security": false,
   "securityReason": "",
   "size": "minor-set",
-  "status": "pending",
+  "status": "in progress",
   "title": "pointer position in the 3D viewport"
 }

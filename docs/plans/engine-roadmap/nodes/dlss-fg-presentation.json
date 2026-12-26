@@ -32,7 +32,11 @@
     "crates/engine-desktop/src/dlss.rs",
     "crates/engine-desktop/src/pacing.rs",
     "crates/engine-desktop/src/renderer/framegen.rs",
-    "crates/engine-dlss/",
+    "crates/engine-desktop/src/renderer/generation.rs",
+    "crates/engine-desktop/src/renderer/generation_stage.rs",
+    "crates/engine-desktop/src/renderer/upscale.rs",
+    "crates/engine-desktop/src/window/swapchain.rs",
+    "crates/engine-dlss",
     "docs/dlss.md"
   ],
   "prs": [],

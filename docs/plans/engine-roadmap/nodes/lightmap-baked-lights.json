@@ -23,11 +23,13 @@
     "crates/engine-tooling/src/lightmap/collect/{light,digest}.rs",
     "crates/engine-tooling/src/lightmap/{types,publish,clear}.rs"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#207"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "few-medium",
-  "status": "pending",
+  "status": "in progress",
   "title": "Fully baked static lights"
 }

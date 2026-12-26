@@ -1,0 +1,35 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "dlss-rr-evaluate",
+      "text": "Use the official NGX headers and validate input guides, dimensions, lifetime and reset."
+    },
+    {
+      "done": false,
+      "origin": "dlss-rr-evaluate",
+      "text": "Report unsupported hardware and missing runtime explicitly in tests."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "dlss-fg-context-params",
+    "std-dlss"
+  ],
+  "group": "dlss-completion",
+  "id": "dlss-rr-evaluate",
+  "issues": [],
+  "kind": "pr",
+  "notes": "",
+  "paths": [
+    "crates/engine-dlss"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "Evaluate ray reconstruction through the native NGX bridge"
+}

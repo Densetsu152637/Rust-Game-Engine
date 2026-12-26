@@ -1,0 +1,46 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "software-vulkan",
+      "text": "Lavapipe and pinned VROOOM report actual CPU Vulkan adapter identity and exact offscreen pixels. A missing adapter cannot pass."
+    },
+    {
+      "done": false,
+      "origin": "software-vulkan",
+      "text": "Compare repeated readbacks, timing and peak memory. Report compute and ray-query results separately, including unavailable features."
+    },
+    {
+      "done": false,
+      "origin": "software-vulkan",
+      "text": "Retain a screenshot for inspection and keep the drivers out of distribution builds."
+    },
+    {
+      "done": false,
+      "origin": "software-vulkan",
+      "text": "Match each requested driver by identity. Verify compute dispatch and readback and, when supported, ray-query execution and results. Explicitly report unsupported ray queries. Repeat elapsed time and peak RSS measurements for identical workloads."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [],
+  "group": "render-features",
+  "id": "software-vulkan",
+  "issues": [],
+  "kind": "pr",
+  "notes": "",
+  "paths": [
+    ".github/workflows/software-vulkan.yml",
+    "crates/engine-desktop/tests/backend_parity.rs",
+    "scripts/ci"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#205"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "few-medium",
+  "status": "in progress",
+  "title": "Compare headless CPU Vulkan drivers on hosted Linux"
+}
