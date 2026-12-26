@@ -2,6 +2,7 @@
 //! the world, unloading and HLOD proxies. Origin rebasing is owned by `world::coordinates`:
 //! it shifts the cell roots and proxies like every other root entity, so this module only
 //! reads `WorldOrigin` when it converts between absolute and local positions.
+mod decode;
 mod handoff;
 mod load;
 mod proxy;
@@ -59,10 +60,10 @@ pub struct StreamingRuntime {
 }
 
 impl StreamingRuntime {
-    /// Invalidate outstanding loads and join the readers when the host stops the world.
+    /// Invalidate outstanding loads and wait up to five seconds for this world's reads.
     ///
     /// # Errors
-    /// Returns `streaming.shutdown` if any reader panicked outside a scene read.
+    /// Returns `streaming.shutdown` if I/O has yet to drain after five seconds.
     pub fn shutdown(&mut self) -> Result<()> {
         self.partitions.clear();
         self.broken.clear();

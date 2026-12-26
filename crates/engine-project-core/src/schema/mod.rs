@@ -25,9 +25,9 @@ mod validate;
 
 pub use components::*;
 pub use docs::*;
-#[doc(hidden)]
-pub use files::read_bounded;
 pub use files::{confined_file, load_scene};
+#[doc(hidden)]
+pub use files::{parse_scene, read_bounded};
 use model::Manifest;
 pub use model::*;
 #[doc(hidden)]

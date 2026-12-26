@@ -1697,6 +1697,7 @@ version = "0.1.0"
 dependencies = [
  "bevy_ecs",
  "bevy_tasks",
+ "engine-replay",
  "gdt-cpus",
  "rustix 1.1.6",
  "serde",
@@ -2237,8 +2238,10 @@ name = "engine-project-world"
 version = "0.1.0"
 dependencies = [
  "bevy_ecs",
+ "bevy_tasks",
  "blake3",
  "engine-core",
+ "engine-cpu",
  "engine-foliage",
  "engine-pcg",
  "engine-project-core",

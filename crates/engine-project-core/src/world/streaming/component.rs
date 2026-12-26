@@ -59,8 +59,8 @@ pub struct WorldPartition {
     pub max_loaded_cells: u32,
     /// Use every `Camera3D` entity as a priority-0 source.
     pub camera_source: bool,
-    /// Read and parse cell files on the calling thread within the tick (deterministic; for
-    /// tests and tools). Off: a background thread does the I/O.
+    /// Wait for admitted reads and parse on the caller for tests and tools.
+    /// Overload defers work. Off uses background reads and decoding.
     pub synchronous: bool,
     /// Show the cell's HLOD proxy while the cell is not loaded.
     pub hlod: bool,

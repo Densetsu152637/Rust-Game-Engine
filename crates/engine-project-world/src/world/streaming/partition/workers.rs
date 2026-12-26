@@ -1,125 +1,100 @@
-//! One mailbox per reader. The main thread owns the priority queue and never waits for I/O.
+//! Ranked cell requests share the process I/O pool. Each generation owns its result.
 use super::StreamingRuntime;
-use crate::Scene;
+use super::decode::{Outcome, Pending, READ_WINDOW, Reservation, Source};
 use crate::rendering3d::{Camera3D, Projection3D};
 use crate::runtime::ProjectResource;
 use bevy_ecs::prelude::*;
+use engine_cpu::io::{self, IoError, Priority};
 use engine_streaming::{CellId, Grid, GridPlane};
 use glam::DVec3;
-use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{SyncSender, sync_channel};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, mpsc};
+use std::time::Duration;
 
-type Outcome = Result<Scene, String>;
-type Task = Box<dyn FnOnce() + Send>;
 const PARALLEL_READERS: usize = 4;
 
-/// Each submission gets a fresh destination. Removing the job invalidates its weak sender,
-/// including when the same cell or partition is immediately requested again.
 #[derive(Default)]
-pub(super) struct Job {
-    submitted: bool,
-    result: Arc<OnceLock<Outcome>>,
+pub(super) enum Job {
+    #[default]
+    Pending,
+    Running(io::Job<Result<Pending, String>>),
+    Decoding(Pending),
+    Ready(Box<Outcome>),
 }
 
 impl Job {
     pub(super) fn inline(scene: Outcome) -> Self {
-        Self {
-            submitted: true,
-            result: Arc::new(OnceLock::from(scene)),
-        }
+        Self::Ready(Box::new(scene))
     }
 
-    fn task(&mut self, read: impl FnOnce() -> Outcome + Send + 'static) -> Task {
-        self.submitted = true;
-        let target = Arc::downgrade(&self.result);
-        Box::new(move || {
-            if target.strong_count() == 0 {
-                return;
-            }
-            let scene = catch_unwind(AssertUnwindSafe(read))
-                .unwrap_or_else(|_| Err("cell reader panicked".into()));
-            if let Some(result) = target.upgrade() {
-                let _ = result.set(scene);
-            }
-        })
+    pub(super) fn collect(&mut self) {
+        if matches!(self, Self::Running(_) | Self::Decoding(_))
+            && let Some(outcome) = self.take()
+        {
+            *self = Self::inline(outcome);
+        }
     }
 
     pub(super) fn take(&mut self) -> Option<Outcome> {
-        // Exclusive access also proves the worker has released this generation.
-        Arc::get_mut(&mut self.result)?.take()
-    }
-}
-
-struct Reader {
-    busy: Arc<AtomicBool>,
-    sender: SyncSender<Task>,
-    handle: std::thread::JoinHandle<()>,
-}
-
-impl Reader {
-    fn start() -> std::io::Result<Self> {
-        let (sender, receiver) = sync_channel::<Task>(1);
-        let busy = Arc::new(AtomicBool::new(false));
-        let working = busy.clone();
-        // Dropping the only sender wakes an idle reader. A read already inside load_scene
-        // may finish, but has no world reference and cannot publish after cancellation.
-        let handle = std::thread::Builder::new()
-            .name("engine-streaming".into())
-            .spawn(move || {
-                while let Ok(task) = receiver.recv() {
-                    task();
-                    working.store(false, Ordering::Release);
+        match self {
+            Self::Pending => None,
+            Self::Running(task) => match task.try_take()? {
+                Ok(Ok(pending)) => {
+                    *self = Self::Decoding(pending);
+                    self.take()
                 }
-            })?;
-        Ok(Self {
-            busy,
-            sender,
-            handle,
-        })
-    }
-
-    fn submit(&self, job: &mut Job, read: impl FnOnce() -> Outcome + Send + 'static) {
-        self.busy.store(true, Ordering::Release);
-        if self.sender.try_send(job.task(read)).is_err() {
-            self.busy.store(false, Ordering::Release);
-            *job = Job::inline(Err("cell reader unavailable".into()));
+                Ok(Err(error)) => Some(Err(error)),
+                Err(error) => Some(Err(error.to_string())),
+            },
+            Self::Decoding(pending) => pending.take(),
+            Self::Ready(_) => match std::mem::take(self) {
+                Self::Ready(scene) => Some(*scene),
+                _ => unreachable!(),
+            },
         }
     }
 }
 
-#[derive(Default)]
-pub(super) struct Readers(Vec<Reader>);
+/// Each outstanding operation holds one sender reference until it exits, even
+/// if its partition has disappeared. No messages are sent on this channel.
+pub(super) struct Readers {
+    active: Arc<mpsc::SyncSender<()>>,
+    drained: Mutex<mpsc::Receiver<()>>,
+}
+
+impl Default for Readers {
+    fn default() -> Self {
+        let (sender, receiver) = mpsc::sync_channel(1);
+        Self {
+            active: Arc::new(sender),
+            drained: Mutex::new(receiver),
+        }
+    }
+}
 
 impl Readers {
-    /// Only explicit shutdown waits for outstanding reads. Normal ticks and partition
-    /// teardown drop jobs without joining readers.
     pub(super) fn shutdown(self) -> crate::Result<()> {
-        let mut result = Ok(());
-        for reader in self.0 {
-            drop(reader.sender);
-            if reader.handle.join().is_err() {
-                result = Err(crate::Error::new("streaming.shutdown", "reader panicked"));
-            }
+        drop(self.active);
+        let receiver = self.drained.into_inner().unwrap_or_else(|e| e.into_inner());
+        match receiver.recv_timeout(Duration::from_secs(5)) {
+            Err(mpsc::RecvTimeoutError::Disconnected) => Ok(()),
+            _ => Err(crate::Error::new(
+                "streaming.shutdown",
+                "reads still active",
+            )),
         }
-        result
     }
 
-    fn available(&mut self, limit: usize) -> std::io::Result<Option<&Reader>> {
-        if let Some(index) = self
-            .0
-            .iter()
-            .take(limit)
-            .position(|reader| !reader.busy.load(Ordering::Acquire))
-        {
-            return Ok(self.0.get(index));
-        }
-        if self.0.len() >= limit {
-            return Ok(None);
-        }
-        self.0.push(Reader::start()?);
-        Ok(self.0.last())
+    fn submit(
+        &self,
+        priority: Priority,
+        read: impl FnOnce() -> Result<Source, String> + Send + 'static,
+    ) -> Result<Job, IoError> {
+        let reservation = Reservation::acquire(priority)?;
+        let active = self.active.clone();
+        io::try_submit(priority, READ_WINDOW, move || {
+            Pending::start(read()?, reservation, active)
+        })
+        .map(Job::Running)
     }
 }
 
@@ -183,13 +158,13 @@ pub(super) fn views(world: &mut World) -> Vec<View> {
 }
 
 /// Re-rank pending work across partitions after every cancellation and source change.
-pub(super) fn dispatch(world: &World, runtime: &mut StreamingRuntime) {
+pub(super) fn dispatch(world: &World, runtime: &mut StreamingRuntime, cameras: &[View]) {
     let parallel = world.contains_resource::<super::super::ParallelStreaming>();
     let limit = if parallel { PARALLEL_READERS } else { 1 };
     let mut queue = Vec::new();
     for (name, partition) in &runtime.partitions {
         for (id, job) in &partition.running {
-            if job.submitted {
+            if !matches!(job, Job::Pending) {
                 continue;
             }
             let Some(rank) = partition.streamer.rank(*id) else {
@@ -199,23 +174,30 @@ pub(super) fn dispatch(world: &World, runtime: &mut StreamingRuntime) {
         }
     }
     queue.sort_unstable();
-    for (_, id, name) in queue {
+    for (rank, id, name) in queue {
+        if Arc::strong_count(&runtime.readers.active) > limit {
+            break;
+        }
         let Some(partition) = runtime.partitions.get_mut(&name) else {
             continue;
         };
         let Some(job) = partition.running.get_mut(&id) else {
             continue;
         };
-        match runtime.readers.available(limit) {
-            Ok(Some(reader)) => {
-                let root = world.resource::<ProjectResource>().0.root.clone();
-                let file = partition.cells[&id].file.clone();
-                reader.submit(job, move || super::load::read_cell(&root, &file));
-            }
-            Ok(None) => break,
-            Err(error) => {
-                *job = Job::inline(Err(format!("could not start cell reader: {error}")));
-            }
+        let grid = partition.streamer.grid();
+        let visible = cameras.is_empty() || cameras.iter().any(|camera| camera.reaches(grid, id));
+        let priority = if visible || rank.priority() == i64::MAX {
+            Priority::Urgent
+        } else {
+            Priority::Background
+        };
+        let root = world.resource::<ProjectResource>().0.root.clone();
+        let file = partition.cells[&id].file.clone();
+        let read = move || Source::read(&root, file.into());
+        match runtime.readers.submit(priority, read) {
+            Ok(task) => *job = task,
+            Err(IoError::Busy) => continue,
+            Err(error) => *job = Job::inline(Err(error.to_string())),
         }
     }
 }
@@ -226,39 +208,23 @@ mod tests {
     use std::sync::mpsc::channel;
 
     #[test]
-    fn cancelled_before_pickup_skips_the_read_and_cannot_replace_a_retry() {
-        let mut job = Job::default();
-        let (started, observed) = channel();
-        let stale = job.task(move || {
-            started.send(()).unwrap();
-            Err("stale".into())
-        });
-        job = Job::inline(Err("replacement".into()));
-        stale();
-        assert!(observed.try_recv().is_err());
-        assert_eq!(job.take().unwrap().err().as_deref(), Some("replacement"));
-    }
-
-    #[test]
     fn shutdown_during_io_discards_the_result_and_exits() {
-        let mut readers = Readers::default();
-        let mut job = Job::default();
-        let target = Arc::downgrade(&job.result);
+        let readers = Readers::default();
         let (started, observed) = channel();
         let (resume, wait) = channel();
-        let reader = readers.available(1).unwrap().unwrap();
-        reader.submit(&mut job, move || {
-            started.send(()).unwrap();
-            wait.recv().unwrap();
-            Err("stale".into())
-        });
-        observed.recv().unwrap();
-        assert!(readers.available(1).unwrap().is_none());
+        let mut job = readers
+            .submit(Priority::Urgent, move || {
+                started.send(()).unwrap();
+                wait.recv().unwrap();
+                Err("stale".into())
+            })
+            .unwrap();
+        observed.recv_timeout(Duration::from_secs(5)).unwrap();
         assert!(job.take().is_none());
-        drop(job);
+        job = Job::inline(Err("replacement".into()));
         resume.send(()).unwrap();
         readers.shutdown().unwrap();
-        assert!(target.upgrade().is_none());
+        assert_eq!(job.take().unwrap().err().as_deref(), Some("replacement"));
     }
 
     #[test]
@@ -275,10 +241,19 @@ mod tests {
 
     #[test]
     fn panic_becomes_a_cell_failure() {
-        let mut job = Job::default();
-        let task = job.task(|| panic!("failed read"));
-        task();
-        let error = job.take().unwrap().err().unwrap();
-        assert_eq!(error, "cell reader panicked");
+        let readers = Readers::default();
+        let mut job = readers
+            .submit(Priority::Urgent, || panic!("failed read"))
+            .unwrap();
+        readers.shutdown().unwrap();
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        loop {
+            if let Some(scene) = job.take() {
+                assert_eq!(scene.err(), Some(IoError::Panicked.to_string()));
+                break;
+            }
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::yield_now();
+        }
     }
 }

@@ -63,7 +63,19 @@ pub fn read_bounded(path: &Path, limit: u64) -> Result<Vec<u8>> {
 /// [`Scene::validate`].
 pub fn load_scene(root: &Path, relative: &Path) -> Result<Scene> {
     let file = confined_file(root, relative)?;
-    let mut scene: Scene = serde_json::from_slice(&read_bounded(&file, 16 * 1024 * 1024)?)?;
+    parse_scene(relative, &read_bounded(&file, 16 * 1024 * 1024)?)
+}
+
+/// Decode and validate a scene after a bounded read. The caller owns path confinement.
+///
+/// # Errors
+/// Returns the document and validation errors of [`load_scene`].
+#[doc(hidden)]
+pub fn parse_scene(relative: &Path, bytes: &[u8]) -> Result<Scene> {
+    if bytes.len() > 16 * 1024 * 1024 {
+        return Err(Error::new("project.file.too_large", "Scene exceeds 16 MiB"));
+    }
+    let mut scene: Scene = serde_json::from_slice(bytes)?;
     scene.source = relative.to_owned();
     scene.validate()?;
     Ok(scene)
