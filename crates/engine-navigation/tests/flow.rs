@@ -6,7 +6,9 @@ fn reference(grid: &Grid, start: [u32; 2]) -> Option<(u64, [u32; 2])> {
     GOALS
         .into_iter()
         .filter_map(|goal| {
-            let path = grid.find_path(start, goal, SearchBudget::default()).unwrap();
+            let path = grid
+                .find_path(start, goal, SearchBudget::default())
+                .unwrap();
             match path {
                 PathResult::Reached { cost, .. } => Some((cost, goal)),
                 PathResult::Unreachable => None,
