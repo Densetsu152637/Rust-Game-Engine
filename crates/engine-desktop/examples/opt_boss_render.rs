@@ -36,7 +36,7 @@ fn scene(eye: Vec3) -> Result<SceneRenderFrame> {
         },
         ..Default::default()
     };
-    let world = Mat4::look_at_rh(eye, Vec3::ZERO, Vec3::Y).inverse();
+    let world = glam::camera::rh::view::look_at_mat4(eye, Vec3::ZERO, Vec3::Y).inverse();
     let light = LightInstance3D::directional_toward("sun", [1., 2., 1.], sun)?;
     Ok(SceneRenderFrame {
         indirect: None,
