@@ -21,9 +21,11 @@ There is no runtime stitching or cross-fade.
 
 The native writer rejects concurrent authored skin and morph bindings and
 foreign geometry overrides. The shared runtime limit is one million deformed
-vertices. The selector reserves enough for every coarse region before
-spending the remaining vertices in authoring order. Put the most important
-regions first. The `budget_fallbacks` counter records forced downgrades.
+vertices. For each region the selector reserves the smallest vertex count
+among the requested level and its available coarser levels. Medium can cost
+less than coarse. It spends the remaining vertices in authoring order. Put
+the most important regions first. The `budget_fallbacks` counter records
+forced downgrades.
 When even the minimum cannot fit, publication fails and preserves the last
 mesh and hysteresis until the budget recovers. Avoid static lightmap
 baking for these moving surfaces. The CPU path allocates a combined mesh each
@@ -34,6 +36,7 @@ frame and does not provide previous-position attributes across level changes.
 These commands await hosted validation. No GPU or adapter features are needed.
 
 ```sh
+cargo test --locked -p engine-project-sim --lib region_lod
 cargo test --locked -p engine-project-sim --example opt_boss_lod
 cargo run --release --locked -p engine-project-sim --example opt_boss_lod
 cargo run --release --locked -p engine-project-sim --example opt_boss_lod -- --full

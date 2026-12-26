@@ -197,12 +197,12 @@ impl RegionSkin {
     // Reserve a drawable level for every region before spending the surplus.
     // Authoring order sets priority when multiple upgrades compete for space.
     fn fit(&self, available: usize, levels: &mut [usize]) -> Result<usize> {
-        let reserved = |region: &Region, target| {
-            region
-                .coarse
-                .positions
-                .len()
-                .min(region.level(target).positions.len())
+        let reserved = |region: &Region, target: usize| {
+            region.detail[..target]
+                .iter()
+                .flatten()
+                .map(|mesh| mesh.positions.len())
+                .fold(region.coarse.positions.len(), usize::min)
         };
         let mut spare = available;
         for (region, &target) in self.regions.iter().zip(levels.iter()) {
@@ -305,5 +305,39 @@ impl RegionSkin {
                 .entity_mut(self.owner)
                 .remove::<(GeometryOverride, Published)>();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn level(vertices: usize) -> Level {
+        Level {
+            positions: vec![Vec3::ZERO; vertices],
+            normals: vec![Vec3::Y; vertices],
+            joints: vec![[0; 4]; vertices],
+            weights: vec![[1., 0., 0., 0.]; vertices],
+            uv: vec![[0.; 2]; vertices],
+            colors: vec![[1.; 4]; vertices],
+            indices: vec![0, 1, 2],
+        }
+    }
+
+    #[test]
+    fn medium_can_be_the_only_level_that_fits() {
+        let region = Region {
+            joint: 0,
+            center: Vec3::ZERO,
+            distances: [1., 2.],
+            coarse: level(1000),
+            detail: [Some(level(800)), Some(level(1200))],
+        };
+        let skin = RegionSkin::new(Entity::PLACEHOLDER, vec![region]).unwrap();
+        let mut levels = [2];
+        assert_eq!(skin.fit(900, &mut levels).unwrap(), 1);
+        assert_eq!(levels, [1]);
+        assert!(skin.fit(799, &mut [2]).is_err());
+        assert!(skin.fit(900, &mut [0]).is_err());
     }
 }
