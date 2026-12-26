@@ -157,12 +157,12 @@ callers need no sampled/copy-source swapchain usage.
 ## Late presentation and Frame Generation
 
 The scene is rendered and tonemapped with both Overlay and Composite suppressed.
-NGX receives UI-free SDR colour (`hudless: false` and no separate HUD-less input).
+NGX receives UI-free SDR or linear HDR colour (`hudless: false` and no separate HUD-less input).
 After evaluation, `GpuRenderer::composite_presentations` runs the same ordered
 UI and final filters on every presentable generated output and the real output.
 Source and target may alias: the source is first sampled into an owned scratch
-image. Captures read those composed textures; presenting them only blits, so UI
-is not applied twice.
+image. SDR captures read the composed textures. HDR presentation applies
+the final surface transform after the overlay pass.
 
 One presentation sequence pins text and colour-filter data before scene/NGX work
 and retains it for every output, even if extraction publishes a newer UI frame.

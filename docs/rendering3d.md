@@ -315,12 +315,9 @@ request or size changes.
 
 `DlssRequest::for_frame` asks `request_upscaler_gpu` for Super Resolution
 and/or Frame Generation from the first frame, or both with
-`DlssConfig.prepare_device`. Frame generation devices come from
-`create_device_for_features(&[SuperResolution, FrameGeneration])`; if that
-fails an SR-only device is created and FG falls back with the reason.
-`FrameGenerator::with_context` shares the SR context. The shared context checks
-SR availability, so frame generation needs the SR runtime as well as the FG
-runtime even when `upscaler.mode` is `none`.
+`DlssConfig.prepare_device`. An FG-only request needs only the FG runtime.
+For both features, device preparation first tries the combined extensions,
+then SR alone, then FG alone. The omitted feature reports its fallback reason.
 
 ### Frame structure
 
@@ -330,7 +327,7 @@ against NGX. Earlier hardware observations describe the prior HUD-less/UI split.
 For each real frame (sizes are the 3D viewport's output size):
 
 1. Pin one presentation snapshot and render the native/super-resolved scene once
-   with both Overlay and Composite suppressed, into SDR sRGB-view colour.
+   with both Overlay and Composite suppressed, into SDR sRGB-view or display-linear HDR colour.
 2. Export render-size depth/motion. NGX reads that UI-free image as its backbuffer
    with no separate HUD-less input (`hudless: false`).
 3. Evaluate indices `1..=multiplier-1`, retaining only presentable slots.
@@ -338,7 +335,7 @@ For each real frame (sizes are the 3D viewport's output size):
    overlay features and final filters to every generated slot and the real
    backbuffer. It snapshots aliased inputs before writes, uses separate late-view
    state and releases retained UI data on success/error.
-5. Present/capture these already composed textures; presentation only blits.
+5. Present the composed textures, applying the output transform once for HDR.
 
 An interpolation failure keeps the rendered real source in a poisoned stage,
 discards generated slots, and late-composes/presents only the real output.
@@ -347,7 +344,7 @@ failure prevents further same-request evaluations; retry replaces a poisoned sta
 
 `GpuRenderer::render_generated(frame)` renders the real frame and generates;
 `generated_frame_count`, `present_generated(i, view)` and `present_real(view)`
-draw them into presentation views; `capture_generated()` reads back the
+draw them into presentation views; `capture_generated()` reads back the SDR
 generated frames followed by the real frame (sRGB RGBA8) for tests and tools.
 `render_scene` draws the real frame into its target and keeps the generated
 frames available for capture. `render_scene_without_generation` is the

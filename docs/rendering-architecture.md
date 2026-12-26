@@ -514,7 +514,7 @@ sprites draw). At most 64 streams, 8192 px edges.
   `forget_view`; the host releases it on every non-temporal draw. See
   [rendering-temporal.md](rendering-temporal.md).
 - **DLSS Frame Generation**: render the scene with Overlay/Composite suppressed;
-  export depth/motion; feed UI-free SDR colour to NGX without a separate
+  export depth/motion; feed UI-free SDR or linear HDR colour to NGX without a separate
   HUD-less input. Then late-compose the same ordered UI/final-filter snapshot
   on each generated and real output. Non-replayable enabled extensions still
   cause a named fallback. This revised integration awaits runtime/GPU validation.
