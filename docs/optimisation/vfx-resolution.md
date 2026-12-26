@@ -29,7 +29,9 @@ Depth, sorting, collisions, simulation and pool limits stay unchanged.
 
 These commands are unverified. No GPU measurements or speedup claims accompany
 this change. The first two commands need no GPU. The remaining commands need
-a native wgpu adapter with read-only depth sampling.
+a native wgpu adapter with read-only depth sampling. The ignored tests also
+check that a sharp blue alpha draw between red and green smoke produces two
+composites and the same centre pixel as full resolution.
 
 ```sh
 cargo test --locked -p engine-render-pipeline --lib particles

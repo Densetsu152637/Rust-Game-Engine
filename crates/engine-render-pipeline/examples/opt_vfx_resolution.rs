@@ -299,6 +299,7 @@ fn main() -> BoxResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use glam::{Vec3, Vec4};
 
     const BURST: Burst = Burst {
         smoke: 4,
@@ -306,6 +307,49 @@ mod tests {
         ticks: 1,
         radius: 1.25,
     };
+
+    #[test]
+    #[ignore = "requires a GPU adapter with read-only depth"]
+    fn sharp_alpha_splits_overlapping_smoke_in_draw_order() -> BoxResult<()> {
+        let gpu = device()?;
+        let mut replay = Replay::new(&gpu, BURST, 128)?;
+        let layer = |id: &str, color, soft_distance| ParticleEmitter {
+            id: id.into(),
+            position: Vec3::new(2.0, 1.0, 0.0),
+            capacity: 1,
+            spawn_rate: 4.0,
+            speed: [0.0; 2],
+            gravity: Vec3::ZERO,
+            size: [0.5; 2],
+            start_color: color,
+            end_color: color,
+            soft_distance,
+            ..Default::default()
+        };
+        replay.effects = vec![
+            layer("smoke-00", Vec4::new(1.0, 0.0, 0.0, 1.0), 0.25),
+            layer("smoke-01", Vec4::new(0.0, 0.0, 1.0, 0.5), 0.0),
+            layer("smoke-02", Vec4::new(0.0, 1.0, 0.0, 0.5), 0.25),
+        ];
+        let tick = ParticleTick {
+            dt: 0.25,
+            ..Default::default()
+        };
+        replay.pipeline.advance_particles(tick, &replay.effects)?;
+        replay.render(0)?;
+        let view = replay.view.id;
+        let reference = replay.pipeline.read_scene_hdr(view)?.pixel(96, 64);
+        // Opaque red, half blue, then half green. Moving blue last swaps G and B.
+        assert_eq!(reference, [0.25, 0.5, 0.25, 1.0]);
+        replay.select(Variant::Candidate)?;
+        let report = replay.render(0)?;
+        assert_eq!(report.composites, 2);
+        assert_eq!(report.half_resolution, 2);
+        assert_eq!(report.resolution_fallbacks, 1);
+        let reduced = replay.pipeline.read_scene_hdr(view)?.pixel(96, 64);
+        assert_eq!(reduced, reference);
+        Ok(())
+    }
 
     #[test]
     fn fixture_is_deterministic_and_cost_counts_overlap() {
