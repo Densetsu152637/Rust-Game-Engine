@@ -94,9 +94,9 @@ save keeps the application open. In the graph view, **Export incomplete draft**
 accepts a separate new project-relative JSON path. Export leaves the active graph
 dirty and does not register the draft in the project asset catalog.
 
-The library's `GraphFile::create` API supports host-managed new graph assets;
-this shell opens existing catalog assets and does not author project manifest
-entries or expose a new-asset dialog. Scene/play/hot-reload transitions and file
+The shell can [create a named behavior tree and navigate node diagnostics](optimisation/graph-authoring.md).
+The library's `GraphFile::create` API also supports host-managed new graph assets.
+Scene/play/hot-reload transitions and file
 selection belong to the shell. Runtime stepping, evaluation previews, clipboard
 copy/paste, multi-selection, zoom, extensible-port schema editing and automatic
 layout are not implemented. Future material and procedural domains can reuse the

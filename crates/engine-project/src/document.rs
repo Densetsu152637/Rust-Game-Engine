@@ -5,6 +5,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
+mod graph;
+
 /// One edit of a scene, as [`SceneDocument::apply`] takes it. Serialized with its name in `op`.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
