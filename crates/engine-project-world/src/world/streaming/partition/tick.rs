@@ -3,7 +3,7 @@
 use super::load::{apply_ready, begin_load, unload};
 use super::proxy::sync_proxies;
 use super::reconcile::reconcile;
-use super::workers::dispatch;
+use super::workers::{View, dispatch, views};
 use super::{Partition, StreamingRuntime, limits, origin_of};
 use crate::runtime::RuntimeLog;
 use crate::world::streaming::ParallelStreaming;
@@ -20,6 +20,8 @@ pub(in crate::world::streaming) fn run(world: &mut World) {
     world.resource_scope(|world, mut rt: Mut<StreamingRuntime>| {
         reconcile(world, &mut rt);
         let ids: Vec<String> = rt.partitions.keys().cloned().collect();
+        let cameras = (world.contains_resource::<ParallelStreaming>() && !ids.is_empty())
+            .then(|| views(world));
         for id in ids {
             let Some(partition) = rt.partitions.get_mut(&id) else {
                 continue;
@@ -34,7 +36,7 @@ pub(in crate::world::streaming) fn run(world: &mut World) {
                 }
                 continue;
             }
-            step(world, partition, &component, &mut events);
+            step(world, partition, &component, cameras.as_deref(), &mut events);
         }
         dispatch(world, &mut rt);
         publish_status(world, &rt);
@@ -78,6 +80,7 @@ fn step(
     world: &mut World,
     partition: &mut Partition,
     component: &WorldPartition,
+    cameras: Option<&[View]>,
     events: &mut Vec<EngineEvent>,
 ) {
     partition.stats.started = 0;
@@ -88,8 +91,11 @@ fn step(
     let sources = collect_sources(world, component, origin);
     partition.sources = sources.len();
 
-    let plan = if world.contains_resource::<ParallelStreaming>() {
-        partition.streamer.plan_indexed(&sources)
+    let plan = if let Some(cameras) = cameras {
+        let grid = *partition.streamer.grid();
+        partition.streamer.plan_indexed_with_view(&sources, |id| {
+            cameras.is_empty() || cameras.iter().any(|camera| camera.reaches(&grid, id))
+        })
     } else {
         partition.streamer.plan(&sources)
     };

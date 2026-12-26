@@ -6,7 +6,6 @@ use crate::runtime::ProjectResource;
 use bevy_ecs::prelude::*;
 use engine_streaming::{CellId, Grid, GridPlane};
 use glam::DVec3;
-use std::cmp::Reverse;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{SyncSender, sync_channel};
@@ -124,7 +123,7 @@ impl Readers {
     }
 }
 
-struct View {
+pub(super) struct View {
     eye: DVec3,
     forward: DVec3,
     near: f64,
@@ -132,9 +131,19 @@ struct View {
 }
 
 impl View {
+    #[cfg(test)]
+    pub(super) fn looking_down_z() -> Self {
+        Self {
+            eye: DVec3::ZERO,
+            forward: DVec3::NEG_Z,
+            near: 0.1,
+            far: 100.0,
+        }
+    }
+
     // Conservative depth test. At pre-simulation there is no final viewport or occlusion
     // information. Infinite columns project without a depth bound for tilted cameras.
-    fn reaches(&self, grid: &Grid, id: CellId) -> bool {
+    pub(super) fn reaches(&self, grid: &Grid, id: CellId) -> bool {
         let half = grid.cell_size() * 0.5;
         let mut center = DVec3::from_array(grid.origin(id.key)) + DVec3::splat(half);
         if grid.plane() == GridPlane::Xz {
@@ -149,7 +158,7 @@ impl View {
     }
 }
 
-fn views(world: &mut World) -> Vec<View> {
+pub(super) fn views(world: &mut World) -> Vec<View> {
     let origin = DVec3::from_array(super::origin_of(world));
     world
         .query::<(Entity, &Camera3D)>()
@@ -174,11 +183,10 @@ fn views(world: &mut World) -> Vec<View> {
 }
 
 /// Re-rank pending work across partitions after every cancellation and source change.
-pub(super) fn dispatch(world: &mut World, runtime: &mut StreamingRuntime) {
+pub(super) fn dispatch(world: &World, runtime: &mut StreamingRuntime) {
     let parallel = world.contains_resource::<super::super::ParallelStreaming>();
     let limit = if parallel { PARALLEL_READERS } else { 1 };
     let mut queue = Vec::new();
-    let mut cameras = None;
     for (name, partition) in &runtime.partitions {
         for (id, job) in &partition.running {
             if job.submitted {
@@ -187,17 +195,11 @@ pub(super) fn dispatch(world: &mut World, runtime: &mut StreamingRuntime) {
             let Some(rank) = partition.streamer.rank(*id) else {
                 continue;
             };
-            let visible = parallel
-                && cameras
-                    .get_or_insert_with(|| views(world))
-                    .iter()
-                    .any(|view| view.reaches(partition.streamer.grid(), *id));
-            let order = (Reverse(rank.priority()), !visible, rank, *id);
-            queue.push((order, name.clone()));
+            queue.push((rank, *id, name.clone()));
         }
     }
     queue.sort_unstable();
-    for ((_, _, _, id), name) in queue {
+    for (_, id, name) in queue {
         let Some(partition) = runtime.partitions.get_mut(&name) else {
             continue;
         };
@@ -261,12 +263,7 @@ mod tests {
 
     #[test]
     fn depth_priority_includes_straddling_cells_and_excludes_behind_camera() {
-        let view = View {
-            eye: DVec3::ZERO,
-            forward: DVec3::NEG_Z,
-            near: 0.1,
-            far: 100.0,
-        };
+        let view = View::looking_down_z();
         let grid = Grid::new(64.0, GridPlane::Xz).unwrap();
         let mut id = CellId::default();
         assert!(!view.reaches(&grid, id));

@@ -101,17 +101,28 @@ impl Default for Limits {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rank {
     neg_priority: i64,
+    outside_view: bool,
     distance: f64,
 }
 impl Rank {
     const NONE: Rank = Rank {
         neg_priority: i64::MAX,
+        outside_view: false,
         distance: f64::INFINITY,
     };
     const PINNED: Rank = Rank {
         neg_priority: i64::MIN,
+        outside_view: false,
         distance: 0.0,
     };
+    // View changes prioritize work without evicting loaded content on camera turns.
+    fn residency(self) -> Self {
+        Self {
+            outside_view: false,
+            ..self
+        }
+    }
+
     /// Distance to the deciding source in metres (infinite when no source reaches the cell).
     pub fn distance(&self) -> f64 {
         self.distance
@@ -131,6 +142,7 @@ impl Ord for Rank {
     fn cmp(&self, other: &Self) -> Ordering {
         self.neg_priority
             .cmp(&other.neg_priority)
+            .then(self.outside_view.cmp(&other.outside_view))
             .then(self.distance.total_cmp(&other.distance))
     }
 }
@@ -330,7 +342,7 @@ impl Streamer {
     pub fn is_pinned(&self, id: CellId) -> bool {
         self.cells.get(&id).is_some_and(|e| e.pinned)
     }
-    /// Rank computed by the last plan (use it to order work such as applying finished loads).
+    /// Rank computed by the last plan, including any visibility preference for load work.
     pub fn rank(&self, id: CellId) -> Option<Rank> {
         self.cells.get(&id).map(|e| {
             if e.ranked_at == self.tick {
@@ -531,15 +543,24 @@ impl Streamer {
         }
 
         candidates.sort();
+        let mut skip_visible = false;
         let mut budget = TickBudget::new(self.limits.cells_per_tick, self.limits.bytes_per_tick);
         for (rank, id) in candidates {
+            if skip_visible && !rank.outside_view {
+                continue;
+            }
             let bytes = self.cells[&id].bytes;
             if in_flight >= self.limits.max_in_flight || !budget.can_take(bytes) {
                 break;
             }
             if occupancy >= self.limits.max_loaded {
-                let Some(victim) = self.worst_loaded(Some(rank)) else {
-                    break;
+                let Some(victim) = self.worst_loaded(Some(rank.residency())) else {
+                    // An off-screen candidate later in the work order may still be nearer.
+                    if rank.outside_view {
+                        break;
+                    }
+                    skip_visible = true;
+                    continue;
                 };
                 self.begin_evict(victim, &mut plan);
                 occupancy -= 1;
@@ -581,8 +602,8 @@ impl Streamer {
             .iter()
             .map(|id| (id, &self.cells[id]))
             .filter(|(_, e)| e.state == CellState::Loaded && !e.pinned)
-            .filter(|(_, e)| than.is_none_or(|rank| e.rank > rank))
-            .max_by(|a, b| a.1.rank.cmp(&b.1.rank).then(a.0.cmp(b.0)))
+            .filter(|(_, e)| than.is_none_or(|rank| e.rank.residency() > rank))
+            .max_by_key(|(id, e)| (e.rank.residency(), *id))
             .map(|(id, _)| *id)
     }
 
@@ -615,6 +636,7 @@ impl Entry {
                 in_keep = true;
                 let candidate = Rank {
                     neg_priority: -i64::from(source.priority),
+                    outside_view: false,
                     distance: d,
                 };
                 if candidate < rank {

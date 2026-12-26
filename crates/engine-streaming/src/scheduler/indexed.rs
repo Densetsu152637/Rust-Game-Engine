@@ -20,6 +20,16 @@ impl Streamer {
     /// Plan the same transitions as [`Self::plan`] using x ranges and the active and pinned
     /// sets. Either planner can follow the other. Wide sources can still visit every cell.
     pub fn plan_indexed(&mut self, sources: &[Source]) -> Plan {
+        self.plan_indexed_with_view(sources, |_| true)
+    }
+
+    /// Prefer visible cells within each source priority for admission and [`Self::rank`].
+    /// Pins, hysteresis and eviction still follow the ordinary residency rules.
+    pub fn plan_indexed_with_view(
+        &mut self,
+        sources: &[Source],
+        visible: impl Fn(CellId) -> bool,
+    ) -> Plan {
         self.tick += 1;
         let mut ids = self.active.clone();
         ids.extend(&self.pinned);
@@ -34,6 +44,9 @@ impl Streamer {
                 continue;
             };
             let (wanted, keep) = entry.evaluate(self.grid, id, sources, enabled, self.tick);
+            if !entry.pinned && entry.rank != Rank::NONE {
+                entry.rank.outside_view = !visible(id);
+            }
             match entry.state {
                 CellState::Loaded if !keep => {
                     entry.state = CellState::Unloading;
@@ -157,6 +170,32 @@ mod tests {
             load_radius: 120.0,
             unload_radius: 180.0,
         }
+    }
+
+    #[test]
+    fn view_preference_does_not_change_distance_based_eviction() {
+        let grid = Grid::new(32.0, GridPlane::Xz).unwrap();
+        let limits = Limits {
+            max_loaded: 1,
+            ..Limits::default()
+        };
+        let mut world = Streamer::new(grid, limits);
+        let cell = |x| CellId {
+            key: CellKey([x, 0, 0]),
+            layer: Layer::DEFAULT,
+        };
+        for x in 0..3 {
+            world.add_cell(cell(x), 1).unwrap();
+        }
+        world.force_begin_load(cell(1)).unwrap();
+        world.complete_load(cell(1)).unwrap();
+        let plan = world.plan_indexed_with_view(&[camera(0.0)], |id| id == cell(2));
+        assert_eq!(plan.start_loads, [cell(0)]);
+        assert_eq!(plan.start_unloads, [cell(1)]);
+        world.complete_unload(cell(1)).unwrap();
+        world.complete_load(cell(0)).unwrap();
+        let plan = world.plan_indexed_with_view(&[camera(0.0)], |id| id == cell(2));
+        assert_eq!(plan, Plan::default());
     }
 
     #[test]

@@ -22,10 +22,11 @@ thread holds excess requests within the existing per-partition limits
 on readers. Failure to start a reader uses normal cell diagnostics and
 retry backoff. Use synchronous mode on hosts without threads.
 
-Pins and higher source priority come first. Parallel dispatch then favours
-cells intersecting an active camera's depth range, followed by distance,
-cell ID and partition name. This conservative visibility estimate includes
-off-screen cells and tilted views of infinite columns. The planner never
+Pins and higher source priority come first. In parallel mode, admission,
+dispatch and application all favour cells intersecting an active camera's
+depth range, followed by distance and cell ID. Dispatch breaks any remaining
+ties by partition name. Eviction ignores camera direction. This conservative
+visibility estimate includes off-screen cells and tilted views of infinite columns. The planner never
 excludes a cell based on the camera direction. The main thread applies
 only a ready prefix of each partition's rank and cell ID order. A slow read
 can delay later cells. The exact tick of completion still depends on I/O.
