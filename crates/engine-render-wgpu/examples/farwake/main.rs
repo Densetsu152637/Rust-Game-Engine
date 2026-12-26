@@ -32,6 +32,13 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     if width < height || height == 0 || width > 8192 || height > 4320 {
         return Err("expected landscape dimensions up to 8192 x 4320".into());
     }
+    let mode = args.next();
+    let measure = mode.as_deref() == Some("measure");
+    let stride = match mode.as_deref() {
+        Some("30") => 4u32,
+        Some("120" | "measure") | None => 1,
+        _ => return Err("expected 30, 120 or measure".into()),
+    };
     let source = [
         include_str!("common.wgsl"),
         &scene,
@@ -59,9 +66,15 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         vec![],
     )?)?;
     let mut out = io::stdout().lock();
-    for frame in first..first + count {
+    let mut started = std::time::Instant::now();
+    for frame in (first..first + count).step_by(stride as usize) {
+        let sample = if frame + stride == FRAMES {
+            FRAMES - 1
+        } else {
+            frame
+        };
         let mut camera = [0.0f32; 16];
-        camera[..3].copy_from_slice(&[frame as f32 / 120.0, width as f32, height as f32]);
+        camera[..3].copy_from_slice(&[sample as f32 / 120.0, width as f32, height as f32]);
         let draw = DrawCommand::new(shader, mesh)
             .with_state(DrawState {
                 blend: BlendMode::Opaque,
@@ -81,9 +94,27 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         if !matches!(device.submit(desc, commands)?, FrameOutcome::Rendered(_)) {
             return Err("frame skipped".into());
         }
+        if measure && frame != first && frame + 1 != first + count {
+            continue;
+        }
         let image = device.read_target(target)?;
         device.backend().gpu().check_errors()?;
-        out.write_all(&image.rgba8)?;
+        if measure {
+            if frame == first {
+                started = std::time::Instant::now();
+            } else {
+                eprintln!(
+                    "{}x{}: {} frames in {:.3} ms, {:.3} ms/frame",
+                    width,
+                    height,
+                    count - 1,
+                    started.elapsed().as_secs_f64() * 1000.,
+                    started.elapsed().as_secs_f64() * 1000. / f64::from(count - 1)
+                );
+            }
+        } else {
+            out.write_all(&image.rgba8)?;
+        }
         if frame % 120 == 0 {
             eprintln!("frame {frame}");
         }
