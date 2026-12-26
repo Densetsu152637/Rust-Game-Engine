@@ -7,6 +7,7 @@ use crate::{
     model_import::ModelDocument,
 };
 use engine_assets::{ChannelValues, ImportedMorphPrimitive, ImportedPrimitive, ImportedSkin};
+use engine_project_core::rendering3d::MotionTopology;
 use std::sync::Arc;
 
 pub(super) const MAX_VERTICES: usize = 1_000_000;
@@ -187,7 +188,7 @@ fn remove_output(world: &mut World, owner: Entity, binding: &BoundSkin) {
         .is_some_and(|(current, old)| Arc::ptr_eq(&current.0, old));
     if let Ok(mut entity) = world.get_entity_mut(owner) {
         if owns {
-            entity.remove::<GeometryOverride>();
+            entity.remove::<(GeometryOverride, MotionTopology)>();
         }
         entity.remove::<PreviousSkin>();
         entity.remove::<EvaluatedMorphWeights>();
@@ -385,6 +386,8 @@ impl Skins {
             })?;
             if let Some(previous) = binding.poses.previous() {
                 entity.insert(PreviousSkin(previous));
+            } else {
+                entity.insert(MotionTopology::default());
             }
             entity.insert(GeometryOverride(mesh.clone()));
             if binding.config.morphed {

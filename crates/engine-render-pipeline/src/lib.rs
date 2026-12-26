@@ -57,6 +57,7 @@ mod instancing;
 pub mod jitter;
 mod lighting;
 mod lights;
+pub mod motion_history;
 mod overlay;
 pub mod particles;
 mod pipeline;

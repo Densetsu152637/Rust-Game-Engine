@@ -9,6 +9,8 @@ use engine_project::{
 use glam::{Mat4, Vec3};
 use std::sync::Arc;
 
+#[path = "scene3d/motion_history.rs"]
+mod motion_history;
 #[path = "scene3d/skin_parity.rs"]
 mod skin_parity;
 
@@ -18,6 +20,7 @@ fn scene() -> SceneRenderFrame {
         applied_origin: [0.0; 3],
         scene_time: 0.0,
         mesh_options: Default::default(),
+        mesh_motion: Default::default(),
         sprites: RenderFrame {
             camera: Camera2D {
                 logical_size: [64, 64],

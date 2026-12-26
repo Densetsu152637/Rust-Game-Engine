@@ -414,6 +414,28 @@ fn take_scratch<T>(storage: &mut Vec<T>, count: usize) -> Vec<T> {
     records
 }
 
+fn previous_model(
+    state: &mut MeshViewState,
+    mesh: &SceneMesh<'_>,
+    index: u32,
+    reset: bool,
+) -> Mat4 {
+    if !mesh.params.transparent
+        && let Some((key, vertices)) = &mesh.mesh.motion
+    {
+        let previous = state.poses.stage(mesh.id, *key, vertices.clone());
+        let Some(buffer) = previous.filter(|old| !reset && old.size() == vertices.size()) else {
+            return mesh.world_from_local;
+        };
+        state.prior_vertices.insert(index, buffer.clone());
+    }
+    if reset {
+        mesh.world_from_local
+    } else {
+        state.models.previous(mesh.id).unwrap_or(mesh.world_from_local)
+    }
+}
+
 /// Instances: opaque groups by (mesh, material); transparent keeps its
 /// sorted order and merges only neighbours. Returns the frame's instances
 /// and the mesh index of each opaque instance.
@@ -436,6 +458,8 @@ fn build_batches(
         .position(|&i| meshes[i].params.transparent)
         .unwrap_or(order.len());
     let mut instances = take_scratch(&mut state.staging, meshes.len().max(1));
+    state.poses.abort();
+    state.prior_vertices.clear();
     state.models.begin(meshes.len());
     state.opaque.clear();
     state.transparent.clear();
@@ -464,11 +488,7 @@ fn build_batches(
                 let source = order[member + range.start];
                 let mesh = &meshes[source];
                 let model = mesh.world_from_local;
-                let previous = if reset_history {
-                    model
-                } else {
-                    state.models.previous(mesh.id).unwrap_or(model)
-                };
+                let previous = previous_model(state, mesh, instances.len() as u32, reset_history);
                 state.models.record(mesh.id, model);
                 instances.push(instance(mesh, model, previous));
                 if !transparent {

@@ -1,6 +1,6 @@
 // Built-in motion prepass: rasterize with the jittered matrix, output
 // current-to-previous motion in render pixels (y down) from unjittered
-// positions. Custom vertex displacement is not replayed.
+// positions. Custom draws can supply their displaced local stream.
 #import engine::mesh
 
 struct Output {
@@ -9,13 +9,29 @@ struct Output {
     @location(1) previous: vec4<f32>,
 }
 
-@vertex fn vs_main(vertex: EngineVertex, @builtin(instance_index) instance: u32) -> Output {
+fn project(vertex: EngineVertex, instance: u32, previous: vec3<f32>) -> Output {
     var out: Output;
     let p = vec4<f32>(vertex.position, 1.0);
     let world = engine_world_from_local(instance) * p;
     out.position = engine_view.clip_from_world * world;
     out.current = engine_view.unjittered_clip_from_world * world;
-    out.previous = engine_view.previous_clip_from_world * (engine_previous_world_from_local(instance) * p);
+    let prior = engine_previous_world_from_local(instance) * vec4<f32>(previous, 1.0);
+    out.previous = engine_view.previous_clip_from_world * prior;
+    return out;
+}
+
+@vertex fn vs_main(vertex: EngineVertex, @builtin(instance_index) instance: u32) -> Output {
+    return project(vertex, instance, vertex.position);
+}
+
+@vertex fn vs_deformed(vertex: EngineVertex, @builtin(instance_index) instance: u32,
+                       @location(4) previous: vec3<f32>) -> Output {
+    return project(vertex, instance, previous);
+}
+
+@vertex fn vs_reset(vertex: EngineVertex, @builtin(instance_index) instance: u32) -> Output {
+    var out = project(vertex, instance, vertex.position);
+    out.previous = out.current;
     return out;
 }
 

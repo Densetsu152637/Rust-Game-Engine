@@ -26,6 +26,7 @@ use std::sync::Arc;
 
 mod indirect;
 mod lod;
+mod motion;
 mod residency;
 pub use indirect::ActiveIndirectBudgetExceeded;
 pub(crate) use indirect::AuthoredIndirectCache;
@@ -508,7 +509,13 @@ impl SceneUploads {
                 None => 0,
             };
             let drawn = chain[level];
-            let Some(mesh) = self.upload(gpu, drawn, &mut stats)? else {
+            let mut pose = motion::PoseUpload {
+                gpu,
+                stats: &mut stats,
+                live: &mut live_meshes,
+                uploads: self,
+            };
+            let Some(mesh) = pose.upload(drawn, level, frame.mesh_motion.get(&draw.id))? else {
                 continue;
             };
             let shadow_mesh = if level == 0 {

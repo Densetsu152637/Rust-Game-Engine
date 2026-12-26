@@ -147,6 +147,39 @@ fn runtime_deforms_mesh_before_extraction_preserving_uv_and_color() {
     );
 }
 #[test]
+fn motion_history_extraction_tracks_skin_binding_across_evaluations() {
+    use engine_project::rendering3d::{Camera3D, MeshMotion};
+    use engine_project::simulation::{SkinBinding, refresh_deformation};
+
+    let dir = fixture(false);
+    let mut runtime =
+        Runtime::new(Project::load(dir.path().join("project.json")).unwrap()).unwrap();
+    runtime.start().unwrap();
+    runtime.set_frustum_culling(false);
+    let primitive = runtime.entity("primitive").unwrap();
+    let world = runtime.app_mut().world_mut();
+    world.spawn((Camera3D::default(), engine_project::Transform::default()));
+    assert!(runtime.extract_scene_frame().unwrap().mesh_motion.is_empty());
+    let world = runtime.app_mut().world_mut();
+    world.entity_mut(primitive).insert(MeshMotion::default());
+    let owner = |runtime: &Runtime| {
+        let frame = runtime.extract_scene_frame().unwrap();
+        frame.mesh_motion["primitive"].owner
+    };
+    let first = owner(&runtime);
+    for _ in 0..2 {
+        refresh_deformation(runtime.app_mut().world_mut()).unwrap();
+    }
+    assert_eq!(first, owner(&runtime));
+    let world = runtime.app_mut().world_mut();
+    let skin = world.entity_mut(primitive).take::<SkinBinding>().unwrap();
+    refresh_deformation(world).unwrap();
+    world.entity_mut(primitive).insert(skin);
+    refresh_deformation(world).unwrap();
+    assert_ne!(first, owner(&runtime));
+}
+
+#[test]
 fn edited_model_palette_index_is_rejected_before_render() {
     let dir = fixture(true);
     let project = Project::load(dir.path().join("project.json"));

@@ -145,6 +145,7 @@ fn streamed_scene(stream: &StreamFrame) -> SceneRenderFrame {
         applied_origin: [0.0; 3],
         scene_time: 0.0,
         mesh_options: Default::default(),
+        mesh_motion: Default::default(),
         sprites: RenderFrame {
             camera: Camera2D {
                 logical_size: [64, 64],
@@ -287,6 +288,7 @@ fn xr_eyes_render_into_external_targets_with_their_own_views() -> anyhow::Result
         applied_origin: [0.0; 3],
         scene_time: 0.0,
         mesh_options: Default::default(),
+        mesh_motion: Default::default(),
         sprites: RenderFrame {
             camera: Camera2D::default(),
             draws: vec![],

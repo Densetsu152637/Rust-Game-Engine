@@ -8,6 +8,7 @@ use crate::{
 };
 use bevy_ecs::prelude::*;
 use engine_animation::skin_vertices;
+use engine_project_core::rendering3d::MotionTopology;
 use glam::{Mat4, Vec3};
 use std::sync::Arc;
 
@@ -285,6 +286,9 @@ impl RegionSkin {
             .zip(&levels)
             .filter(|(old, new)| old != new)
             .count();
+        if self.previous.is_empty() || transitions != 0 {
+            world.entity_mut(self.owner).insert(MotionTopology::default());
+        }
         self.previous.clone_from(&levels);
         Ok(Counts {
             levels,
@@ -303,7 +307,7 @@ impl RegionSkin {
         {
             world
                 .entity_mut(self.owner)
-                .remove::<(GeometryOverride, Published)>();
+                .remove::<(GeometryOverride, Published, MotionTopology)>();
         }
     }
 }

@@ -33,6 +33,12 @@ fn depth_state(write: bool) -> wgpu::DepthStencilState {
     }
 }
 
+const PREVIOUS_LAYOUT: wgpu::VertexBufferLayout<'static> = wgpu::VertexBufferLayout {
+    array_stride: ENGINE_VERTEX_LAYOUT.array_stride,
+    step_mode: wgpu::VertexStepMode::Vertex,
+    attributes: &wgpu::vertex_attr_array![4 => Float32x3],
+};
+
 /// Inputs of [`mesh_pipeline`]: one engine-vertex mesh pipeline.
 struct MeshPipeline<'a> {
     label: &'a str,
@@ -43,6 +49,7 @@ struct MeshPipeline<'a> {
     depth_write: bool,
     /// Bind the second (lightmap) UV vertex buffer.
     uv2: bool,
+    entry: &'static str,
 }
 
 fn mesh_pipeline(device: &wgpu::Device, desc: MeshPipeline<'_>) -> wgpu::RenderPipeline {
@@ -53,6 +60,7 @@ fn mesh_pipeline(device: &wgpu::Device, desc: MeshPipeline<'_>) -> wgpu::RenderP
         target,
         depth_write,
         uv2,
+        entry,
     } = desc;
     let targets = target.map(|(format, blend)| wgpu::ColorTargetState {
         format,
@@ -65,9 +73,11 @@ fn mesh_pipeline(device: &wgpu::Device, desc: MeshPipeline<'_>) -> wgpu::RenderP
         layout: Some(layout),
         vertex: wgpu::VertexState {
             module,
-            entry_point: Some("vs_main"),
+            entry_point: Some(entry),
             compilation_options: Default::default(),
-            buffers: if uv2 {
+            buffers: if entry == "vs_deformed" {
+                &[Some(ENGINE_VERTEX_LAYOUT), Some(PREVIOUS_LAYOUT)]
+            } else if uv2 {
                 &[Some(ENGINE_VERTEX_LAYOUT), Some(ENGINE_UV2_LAYOUT)]
             } else {
                 &[Some(ENGINE_VERTEX_LAYOUT)]
@@ -309,6 +319,8 @@ fn shadow_indices(gpu: &GpuContext) -> (wgpu::BindGroupLayout, (wgpu::Buffer, wg
 struct PassPipelines {
     shadow: wgpu::RenderPipeline,
     motion: wgpu::RenderPipeline,
+    deformed: wgpu::RenderPipeline,
+    reset_motion: wgpu::RenderPipeline,
     normals: wgpu::RenderPipeline,
     occluder_depth: wgpu::RenderPipeline,
     diagnostic: wgpu::RenderPipeline,
@@ -356,6 +368,16 @@ fn pass_pipelines(
             target,
             depth_write: true,
             uv2: false,
+            entry: "vs_main",
+        };
+        let motion = |entry| {
+            mesh_pipeline(
+                device,
+                MeshPipeline {
+                    entry,
+                    ..prepass("engine motion", &motion_module, Some((MOTION_FORMAT, None)))
+                },
+            )
         };
         Ok(PassPipelines {
             shadow: mesh_pipeline(
@@ -365,10 +387,9 @@ fn pass_pipelines(
                     ..prepass("engine shadow", &shadow_module, None)
                 },
             ),
-            motion: mesh_pipeline(
-                device,
-                prepass("engine motion", &motion_module, Some((MOTION_FORMAT, None))),
-            ),
+            motion: motion("vs_main"),
+            deformed: motion("vs_deformed"),
+            reset_motion: motion("vs_reset"),
             normals: mesh_pipeline(
                 device,
                 prepass(
@@ -394,6 +415,8 @@ impl MeshRenderer {
         let PassPipelines {
             shadow,
             motion,
+            deformed,
+            reset_motion,
             normals,
             occluder_depth,
             diagnostic,
@@ -422,6 +445,8 @@ impl MeshRenderer {
             shadow_layout,
             shadow_index,
             motion,
+            deformed,
+            reset_motion,
             normals,
             sampler,
             white,
@@ -492,6 +517,7 @@ impl MeshRenderer {
                         target: Some((HDR_FORMAT, None)),
                         depth_write: true,
                         uv2: lightmapped,
+                        entry: "vs_main",
                     },
                 ),
                 mesh_pipeline(
@@ -503,6 +529,7 @@ impl MeshRenderer {
                         target: Some((HDR_FORMAT, Some(wgpu::BlendState::ALPHA_BLENDING))),
                         depth_write: false,
                         uv2: lightmapped,
+                        entry: "vs_main",
                     },
                 ),
             ))

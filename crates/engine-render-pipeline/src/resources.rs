@@ -55,6 +55,7 @@ pub const ENGINE_UV2_LAYOUT: wgpu::VertexBufferLayout<'static> = wgpu::VertexBuf
 #[derive(Debug)]
 pub struct GpuMesh {
     id: u64,
+    pub(crate) motion: Option<(crate::motion_history::MotionKey, wgpu::Buffer)>,
     /// The vertex buffer (slot 0).
     pub vertex: wgpu::Buffer,
     /// Optional second UV set (one `[f32; 2]` per vertex) bound at slot 1 and
@@ -183,11 +184,42 @@ impl GpuMesh {
         });
         Ok(Arc::new(Self {
             id: next_id(),
+            motion: None,
             vertex,
             uv2: None,
             index,
             count: count as u32,
             vertex_stride: stride,
+        }))
+    }
+
+    /// Opt into motion history for this draw, sharing the existing GPU buffers.
+    /// For custom vertex shaders supply the final local-space positions in an
+    /// engine vertex stream with the same vertex order. The motion pass uses the
+    /// original indices. Keep the source buffers immutable until history expires.
+    ///
+    /// # Errors
+    /// Rejects incompatible vertex layouts or counts.
+    pub fn with_motion(
+        &self,
+        key: crate::motion_history::MotionKey,
+        displaced: Option<&GpuMesh>,
+    ) -> Result<Arc<Self>> {
+        let pose = displaced.unwrap_or(self);
+        ensure!(
+            self.vertex_stride == ENGINE_VERTEX_LAYOUT.array_stride
+                && pose.vertex_stride == self.vertex_stride
+                && pose.vertex.size() == self.vertex.size(),
+            "motion requires matching engine vertex streams"
+        );
+        Ok(Arc::new(Self {
+            id: next_id(),
+            motion: Some((key, pose.vertex.clone())),
+            vertex: self.vertex.clone(),
+            uv2: self.uv2.clone(),
+            index: self.index.clone(),
+            count: self.count,
+            vertex_stride: self.vertex_stride,
         }))
     }
 
@@ -213,7 +245,16 @@ impl GpuMesh {
 
     /// Bind the buffers at vertex slot 0 and draw `instances`.
     pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, instances: std::ops::Range<u32>) {
-        pass.set_vertex_buffer(0, self.vertex.slice(..));
+        self.draw_vertices(pass, instances, &self.vertex);
+    }
+
+    pub(crate) fn draw_vertices(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        instances: std::ops::Range<u32>,
+        vertex: &wgpu::Buffer,
+    ) {
+        pass.set_vertex_buffer(0, vertex.slice(..));
         match &self.index {
             Some(index) => {
                 pass.set_index_buffer(index.slice(..), wgpu::IndexFormat::Uint32);

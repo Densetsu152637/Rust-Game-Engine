@@ -186,6 +186,8 @@ pub(crate) struct MeshViewState {
     params: Option<(wgpu::Buffer, u64, wgpu::BindGroup)>,
     texture_groups: HashMap<TextureKey, wgpu::BindGroup>,
     models: ModelHistory,
+    poses: crate::motion_history::PoseHistory<wgpu::Buffer>,
+    prior_vertices: HashMap<u32, wgpu::Buffer>,
     opaque: Vec<Batch>,
     opaque_instances: Vec<GpuInstance>,
     previous_upload: Vec<GpuInstance>,
@@ -221,10 +223,14 @@ impl MeshViewState {
     }
     pub(crate) fn commit_scene(&mut self) {
         self.models.commit();
+        self.poses.commit();
+        self.prior_vertices.clear();
     }
 
     pub(crate) fn abort_scene(&mut self) {
         self.models.abort();
+        self.poses.abort();
+        self.prior_vertices.clear();
     }
     pub(crate) fn invalidate_material_bindings(&mut self) {
         self.texture_groups.clear();
@@ -252,6 +258,8 @@ pub(crate) struct MeshRenderer {
     shadow_layout: wgpu::BindGroupLayout,
     shadow_index: (wgpu::Buffer, wgpu::BindGroup),
     motion: wgpu::RenderPipeline,
+    deformed: wgpu::RenderPipeline,
+    reset_motion: wgpu::RenderPipeline,
     normals: wgpu::RenderPipeline,
     sampler: wgpu::Sampler,
     white: Arc<GpuTexture>,

@@ -436,7 +436,14 @@ impl Runtime {
                     .get_mut(&entity)
                     .expect("the record was just built or kept");
                 record.seen = epoch;
+                let before = frame.meshes.len();
                 add_to_frame(record, pass.culler, frame, &mut stats);
+                if let Some(draw) = frame.meshes.get(before)
+                    && let Some(snapshot) =
+                        MotionSnapshot::extract(world, entity, self.scene_revision)
+                {
+                    frame.mesh_motion.insert(draw.id.clone(), snapshot);
+                }
             }
         }
         retained.records.retain(|entity, record| {

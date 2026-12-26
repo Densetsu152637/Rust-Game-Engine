@@ -83,6 +83,7 @@ fn scene(x: f32, camera_x: f32, generation: FrameGenerationSettings) -> SceneRen
         applied_origin: [0.0; 3],
         scene_time: 0.0,
         mesh_options: Default::default(),
+        mesh_motion: Default::default(),
         sprites: RenderFrame {
             camera: Camera2D {
                 logical_size: [WIDTH, HEIGHT],

@@ -315,9 +315,24 @@ impl MeshRenderer {
         pass.set_bind_group(0, view, &[]);
         pass.set_bind_group(3, instances, &[]);
         for batch in &state.opaque {
-            batch.mesh.draw(pass, batch.instances.clone());
-            stats.draw_calls += 1;
             stats.instances += batch.instances.len();
+            if !normals && let Some((_, current)) = &batch.mesh.motion {
+                // Shared current geometry may have distinct prior poses per instance.
+                for index in batch.instances.clone() {
+                    if let Some(previous) = state.prior_vertices.get(&index) {
+                        pass.set_pipeline(&self.deformed);
+                        pass.set_vertex_buffer(1, previous.slice(..));
+                    } else {
+                        pass.set_pipeline(&self.reset_motion);
+                    }
+                    batch.mesh.draw_vertices(pass, index..index + 1, current);
+                    stats.draw_calls += 1;
+                }
+                pass.set_pipeline(&self.motion);
+            } else {
+                batch.mesh.draw(pass, batch.instances.clone());
+                stats.draw_calls += 1;
+            }
         }
         stats
     }

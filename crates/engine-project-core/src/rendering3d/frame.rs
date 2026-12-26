@@ -49,6 +49,57 @@ pub struct MeshDrawOptions3D {
     /// Whether the draw is requested as a trusted-depth occluder.
     pub occluder: bool,
 }
+/// Attach to an opaque mesh entity to track presented vertex motion.
+#[derive(bevy_ecs::prelude::Component, Clone, Debug, Default)]
+pub struct MeshMotion {
+    /// Increment on a discontinuity or remapping with identical indices.
+    pub revision: u64,
+    /// Optional final local-space geometry matching a custom vertex shader.
+    /// Supply a matching vertex order and indices for the selected level.
+    pub displaced: Option<Arc<Mesh>>,
+}
+
+/// A new skin binding or region layout invalidates correspondence even if
+/// skipped evaluations restore the same index order before presentation.
+#[derive(bevy_ecs::prelude::Component, Debug)]
+pub struct MotionTopology(u64);
+
+impl Default for MotionTopology {
+    fn default() -> Self {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        Self(NEXT.fetch_add(1, Ordering::Relaxed))
+    }
+}
+
+/// Draw-specific motion inputs for native frames and extracted snapshots.
+#[derive(Clone, Debug)]
+pub struct MotionSnapshot {
+    /// Stable until entity replacement, scene change or skin rebind.
+    pub owner: u64,
+    /// Current optional vertex displacement and user revision.
+    pub motion: MeshMotion,
+}
+
+impl MotionSnapshot {
+    /// Capture the identity of a draw in this world and scene generation.
+    pub fn extract(
+        world: &bevy_ecs::world::World,
+        entity: bevy_ecs::entity::Entity,
+        scene: u64,
+    ) -> Option<Self> {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let motion = world.get::<MeshMotion>(entity)?;
+        let topology = world.get::<MotionTopology>(entity).map(|stamp| stamp.0);
+        let mut hash = DefaultHasher::new();
+        (world.id(), scene, entity, topology).hash(&mut hash);
+        Some(Self {
+            owner: hash.finish(),
+            motion: motion.clone(),
+        })
+    }
+}
+
 /// Everything the renderer needs to draw one frame.
 #[derive(Clone, Debug)]
 pub struct SceneRenderFrame {
@@ -67,6 +118,8 @@ pub struct SceneRenderFrame {
     pub meshes: Vec<MeshDraw3D>,
     /// Draw-ID-keyed options, absent for legacy level-zero direct draws.
     pub mesh_options: BTreeMap<String, MeshDrawOptions3D>,
+    /// Opted-in opaque draws keyed by draw ID. Empty selects rigid motion.
+    pub mesh_motion: BTreeMap<String, MotionSnapshot>,
     /// Enabled light components in stable entity ID order.
     pub lights: Vec<crate::lights::LightInstance3D>,
     /// Enabled `FogVolume` components in stable entity ID order.
@@ -121,6 +174,7 @@ impl From<RenderFrame> for SceneRenderFrame {
             scene_time: 0.0,
             meshes: vec![],
             mesh_options: BTreeMap::new(),
+            mesh_motion: BTreeMap::new(),
             lights: vec![],
             fog_volumes: vec![],
             post: Default::default(),

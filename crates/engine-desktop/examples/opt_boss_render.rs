@@ -43,6 +43,7 @@ fn scene(eye: Vec3) -> Result<SceneRenderFrame> {
         applied_origin: [0.; 3],
         scene_time: 0.,
         mesh_options: Default::default(),
+        mesh_motion: Default::default(),
         sprites: RenderFrame {
             camera: Camera2D {
                 logical_size: [SIDE, SIDE],
