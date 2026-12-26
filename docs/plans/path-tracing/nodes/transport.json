@@ -1,0 +1,32 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "transport",
+      "text": "Preserve the reference tracer. Verify primary and secondary hits, shadow visibility and direct directional, point and spot lights, sky, emission, diffuse and glossy metal transport. Include textured base color, cutout, roughness, dielectric transmission, finite throughput and bounded bounces."
+    },
+    {
+      "done": false,
+      "origin": "transport",
+      "text": "Run deterministic hardware readbacks for direct occlusion, textured and emissive surfaces, specular and transmitted paths, diffuse bounce and zero non-finite samples. Bound resources and avoid allocations on the disabled path."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [],
+  "group": "renderer",
+  "id": "transport",
+  "issues": [],
+  "kind": "pr",
+  "notes": "",
+  "paths": [
+    "crates/engine-render-rt"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "Trace camera paths through lit scene geometry"
+}

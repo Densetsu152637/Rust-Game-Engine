@@ -1,0 +1,41 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "camera",
+      "text": "Select progressive primary-ray rendering from an authored camera in the desktop and screenshot paths. Show the traced image without adding raster lighting twice. Preserve UI and display transform."
+    },
+    {
+      "done": false,
+      "origin": "camera",
+      "text": "Check sample, resolution and bounce limits, per-view accumulation and reset for camera, geometry, material, light, size and scene changes. Explicit raster fallback and status for unsupported devices or scene features."
+    },
+    {
+      "done": false,
+      "origin": "camera",
+      "text": "Render a runnable game scene on the RTX 5080, test disabled parity, fallback and accumulation. Measure timings, utilization and memory. Document costs and supported features."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "transport"
+  ],
+  "group": "renderer",
+  "id": "camera",
+  "issues": [],
+  "kind": "pr",
+  "notes": "",
+  "paths": [
+    "crates/engine-desktop",
+    "crates/engine-project",
+    "crates/engine-project-core"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "Present accumulated radiance for a game camera"
+}

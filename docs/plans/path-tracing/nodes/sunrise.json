@@ -1,0 +1,32 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "sunrise",
+      "text": "Trace camera rays through an analytic ocean with Fresnel reflection and cloud volume scattering including stochastic secondary paths and sun visibility. Preserve the native wordmark, timing and conventional renderer."
+    },
+    {
+      "done": false,
+      "origin": "sunrise",
+      "text": "Compare a matched 4K frame and test noise, temporal stability, render time and GPU utilization. Render a separate 3840x2160 120 fps ten-second comparison and verify title hold and black endpoints."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [],
+  "group": "branding",
+  "id": "sunrise",
+  "issues": [],
+  "kind": "pr",
+  "notes": "",
+  "paths": [
+    "loading-screen"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "Trace the Farwake sunrise and render a matched movie"
+}
