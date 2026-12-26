@@ -2197,6 +2197,7 @@ dependencies = [
  "engine-physics",
  "engine-project-core",
  "engine-project-net",
+ "engine-replay",
  "engine-xpbd",
  "glam 0.34.1",
  "serde",
