@@ -47,16 +47,16 @@ preserves any earlier read. Neither consumes a failed-load retry.
 The disk worker hands source bytes to `AsyncComputeTaskPool` without waiting.
 Before setup one private compute worker decodes scenes. Explicit synchronous
 callers decode on the calling thread after the disk worker returns. Full JSON
-decoding and scene validation are required. Runtime preflight bounds direct
-arrays to 65,536 entries and JSON structural markers (opening delimiters,
-commas and colons outside strings) to 4,194,304. Authoring uses its existing
-schema validation without the streaming guard.
+decoding and scene validation are required. Runtime preflight checks the
+65,536 entity limit before allocating the entity vector. Dense nested data
+such as sprite frames follows the same schema rules as authoring.
 
 Before each read, reserve one of four process-wide decode windows. Background
 work can occupy three. Each charges twice the source window plus 65,536 inline
-`SceneEntity` values and 4,194,304 `serde_json::Value` slots. This estimate
+`SceneEntity` values and one `serde_json::Value` slot per two bytes of the
+16 MiB input limit. This estimate
 accounts for expansion separately from I/O. Nested collections, allocator
-capacity and validation scratch can vary. Only the input size, structural
+capacity and validation scratch can vary. Only the input size, schema
 counts and number of active decodes are hard limits. Decoded scenes transfer
 into the streamer's bounded in-flight set before ranked application so a
 waiting result cannot block higher-priority admission. Explicit shutdown

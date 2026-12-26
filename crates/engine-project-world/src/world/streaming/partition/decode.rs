@@ -8,15 +8,14 @@ use std::sync::{Arc, OnceLock, mpsc};
 
 pub(super) type Outcome = Result<Scene, String>;
 pub(super) const MAX_ENTITIES: usize = 65_536;
-const MAX_STRUCTURE: usize = 4 * 1024 * 1024;
 const SOURCE_LIMIT: u64 = 16 * 1024 * 1024;
 pub(super) const READ_WINDOW: u64 = SOURCE_LIMIT + 1;
 
-// One source window, space for vector growth, and a conservative per-entry
-// estimate for owned JSON data. These are admission charges, not allocator quotas.
+// Estimate densely packed JSON at one value per two input bytes (e.g. 0,).
+// This is a charge for admission only. The schema decides which scenes are valid.
 const DECODE_WINDOW: u64 = 2 * READ_WINDOW
     + MAX_ENTITIES as u64 * size_of::<SceneEntity>() as u64
-    + MAX_STRUCTURE as u64 * size_of::<serde_json::Value>() as u64;
+    + (SOURCE_LIMIT / 2) * size_of::<serde_json::Value>() as u64;
 const DECODE_LIMIT: u64 = 4 * DECODE_WINDOW;
 static RESERVED: AtomicU64 = AtomicU64::new(0);
 
@@ -55,22 +54,21 @@ impl Source {
     }
 
     pub(super) fn parse(self) -> Outcome {
-        check_structure(&self.bytes)?;
+        check_entity_count(&self.bytes)?;
         schema::parse_scene(&self.file, &self.bytes).map_err(|error| error.to_string())
     }
 }
 
 // A scene's entity list is an array directly below the root. Count separators
 // before serde allocates its Vec. Leave grammar and semantic checks to serde.
-fn check_structure(bytes: &[u8]) -> Result<(), String> {
+fn check_entity_count(bytes: &[u8]) -> Result<(), String> {
     if bytes.len() <= MAX_ENTITIES {
         return Ok(());
     }
     let mut quoted = false;
     let mut escaped = false;
     let mut depth = 0usize;
-    let mut structure = 0;
-    let mut entries = None;
+    let mut entries = 0;
     for &byte in bytes {
         if quoted {
             quoted = escaped || byte != b'"';
@@ -81,28 +79,18 @@ fn check_structure(bytes: &[u8]) -> Result<(), String> {
             b'"' => quoted = true,
             b'[' | b'{' => {
                 depth += 1;
-                structure += 1;
                 if depth == 2 {
-                    entries = (byte == b'[').then_some(1);
+                    entries = usize::from(byte == b'[');
                 }
             }
             b']' | b'}' => depth = depth.saturating_sub(1),
-            b',' | b':' => {
-                structure += 1;
-                if byte == b','
-                    && depth == 2
-                    && let Some(count) = &mut entries
-                {
-                    *count += 1;
-                    if *count > MAX_ENTITIES {
-                        return Err("scene entity capacity exceeded".into());
-                    }
+            b',' if depth == 2 && entries > 0 => {
+                entries += 1;
+                if entries > MAX_ENTITIES {
+                    return Err("scene entity capacity exceeded".into());
                 }
             }
             _ => {}
-        }
-        if structure > MAX_STRUCTURE {
-            return Err("scene structure exceeds the streaming limit".into());
         }
     }
     Ok(())
@@ -209,9 +197,40 @@ mod tests {
     fn over_limit_arrays_are_rejected_before_allocating_entities() {
         let mut data = String::from("{\"entities\":[{}");
         data.push_str(&",{}".repeat(MAX_ENTITIES - 1));
-        assert!(check_structure(data.as_bytes()).is_ok());
+        assert!(check_entity_count(data.as_bytes()).is_ok());
         data.push_str(",{}]}");
-        assert!(check_structure(data.as_bytes()).is_err());
-        assert!(check_structure(&vec![b'['; MAX_STRUCTURE + 1]).is_err());
+        assert!(check_entity_count(data.as_bytes()).is_err());
+    }
+
+    #[test]
+    fn dense_sprite_animation_matches_authoring() {
+        let sprite = serde_json::json!({
+            "id": "placeholder",
+            "name": "sprite",
+            "components": {
+                "Transform": {"position": [0, 0, 0]},
+                "SpriteRenderer": {
+                    "texture": "atlas",
+                    "frames": vec![[0, 0, 1, 1]; 4096]
+                }
+            }
+        })
+        .to_string();
+        let mut document = String::from(r#"{"schema":1,"scene_id":"dense","entities":["#);
+        for index in 0..210 {
+            if index > 0 {
+                document.push(',');
+            }
+            document.push_str(&sprite.replace("placeholder", &format!("sprite-{index}")));
+        }
+        document.push_str("]}");
+        assert!(document.len() < 10 * 1024 * 1024);
+        let source = Source {
+            file: "dense.json".into(),
+            bytes: document.into_bytes(),
+        };
+        let authored = schema::parse_scene(&source.file, &source.bytes).unwrap();
+        assert_eq!(authored.entities.len(), 210);
+        assert_eq!(source.parse().unwrap(), authored);
     }
 }
