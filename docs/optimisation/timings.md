@@ -6,7 +6,11 @@ parallel system, capture `let timer = app.callback_timings(Stage::Update);` in
 a closure registered on that stage and call `timer.measure("steer", || steer(...))`.
 The closure returns the original result. Existing uninstrumented Bevy systems
 continue to contribute only to stage totals. The host boundary is automatically
-labelled `post_update`, including on returned errors.
+labelled `post_update`, including on returned errors. This interval covers
+the host closure passed to `tick_with_post_update` or `tick_update`. In the
+project runtime that closure runs `step_services`. Script `on_update`
+calls run separately outside these stages. Measure those calls manually at
+their invocation site with a separate clock. Stage timers are inactive there.
 
 Read `app.profile().frames[i].stages[j].callbacks` in recording order.
 Intervals may overlap. Each stage retains its first 10,000 completed intervals
@@ -22,7 +26,9 @@ Run `cargo run --release --locked -p engine-replay --example replay`.
 The CPU replay evidence workflow saves the revision, compiler, host details
 and JSON in the `cpu-replay` artifact. Set `REPLAY_CPU` to label the processor
 outside CI. The example advances 4,096 particles in opposite traversal orders
-for 120 frames. It exercises the protocol only. It cannot establish a speedup
+for 120 frames. It hashes the complete ordered position slice with Rust's
+`DefaultHasher` for within-run checks. The digest is not a stable identifier
+across compiler versions. The fixture exercises the protocol only. It cannot establish a speedup
 for an engine workload or GPU.
 
 ## Workload adapters
