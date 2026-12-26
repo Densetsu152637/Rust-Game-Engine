@@ -1,6 +1,6 @@
 //! Native 4K Farwake title sequence. Pipe stdout to a raw RGBA encoder.
 use engine_render::*;
-use engine_render_wgpu::{WgpuBackend, WgpuOptions};
+use engine_render_wgpu::{OffscreenTarget, WgpuBackend, WgpuOptions};
 use std::io::{self, Write};
 
 const WIDTH: u32 = 3840;
@@ -18,9 +18,10 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     if count == 0 || count > FRAMES.saturating_sub(first) {
         return Err("expected first frame and count within 0..1200".into());
     }
-    let scene = match args.next().as_deref() {
+    let choice = args.next();
+    let scene = match choice.as_deref() {
         Some("mountain") => include_str!("mountain.wgsl").to_owned(),
-        Some("ocean") | None => include_str!("ocean.wgsl").to_owned(),
+        Some("ocean" | "ocean-reuse") | None => include_str!("ocean.wgsl").to_owned(),
         Some(path) => std::fs::read_to_string(path)?,
     };
     let width = args.next().map(|v| v.parse()).transpose()?.unwrap_or(WIDTH);
@@ -39,9 +40,18 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         Some("120" | "measure") | None => 1,
         _ => return Err("expected 30, 120 or measure".into()),
     };
+    let reuse = choice.as_deref() == Some("ocean-reuse");
+    let sampling = match choice.as_deref() {
+        Some("ocean-reuse") => include_str!("reflection.wgsl"),
+        Some("ocean") | None => {
+            "fn sample_sky(p:vec2f,t:f32,sun:f32)->vec3f{return heavens(p,t,sun);}"
+        }
+        _ => "",
+    };
     let source = [
         include_str!("common.wgsl"),
         &scene,
+        sampling,
         include_str!("title.wgsl"),
     ]
     .join("\n");
@@ -49,6 +59,29 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     let mut device = RenderDevice::new(backend, DeviceConfig::default())?;
     eprintln!("{}", device.capabilities().diagnostics());
     let target = device.create_target(width, height)?;
+    let margin = (height / 200 + 2).min((8192 - width) / 2);
+    let sky = if reuse {
+        let w = width + 2 * margin;
+        let h = (height * 535).div_ceil(1000) + 1;
+        let buffer = OffscreenTarget::new(device.backend().gpu(), w, h)?;
+        let handle =
+            device.create_texture(&Texture2D::new(w, h, vec![0; (w * h * 4) as usize])?)?;
+        let texture = device
+            .backend()
+            .texture(handle)
+            .ok_or("missing sky texture")?;
+        let sky_source = [
+            include_str!("common.wgsl"),
+            &scene,
+            include_str!("sky.wgsl"),
+        ]
+        .join("\n");
+        let program =
+            device.create_shader(ShaderResource::new("Sky", ShaderSource::wgsl(sky_source)))?;
+        Some((buffer, handle, texture, program))
+    } else {
+        None
+    };
     let shader =
         device.create_shader(ShaderResource::new("Farwake", ShaderSource::wgsl(source)))?;
     let layout = VertexLayout::new(
@@ -75,22 +108,45 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         };
         let mut camera = [0.0f32; 16];
         camera[..3].copy_from_slice(&[sample as f32 / 120.0, width as f32, height as f32]);
-        let draw = DrawCommand::new(shader, mesh)
-            .with_state(DrawState {
-                blend: BlendMode::Opaque,
-                depth_test: false,
-                depth_write: false,
-                cull: CullMode::None,
-                scissor: None,
-            })
-            .with_uniform(DrawUniform::from_bytes(
-                "camera",
-                UniformSlot::new(0, 0),
-                bytemuck::cast_slice(&camera).to_vec(),
-            ));
+        camera[3] = margin as f32;
+        let make_draw = |shader| {
+            DrawCommand::new(shader, mesh)
+                .with_state(DrawState {
+                    blend: BlendMode::Opaque,
+                    depth_test: false,
+                    depth_write: false,
+                    cull: CullMode::None,
+                    scissor: None,
+                })
+                .with_uniform(DrawUniform::from_bytes(
+                    "camera",
+                    UniformSlot::new(0, 0),
+                    bytemuck::cast_slice(&camera).to_vec(),
+                ))
+        };
+        let desc = FrameDesc::new(RenderTarget::Offscreen(target));
+        let mut draw = make_draw(shader);
+        if let Some((buffer, handle, texture, program)) = &sky {
+            if sample < 960 {
+                device.backend_mut().render_to_view(
+                    &buffer.view,
+                    buffer.info,
+                    &desc,
+                    &[make_draw(*program)],
+                )?;
+                let gpu = device.backend().gpu();
+                let mut encoder = gpu.device.create_command_encoder(&Default::default());
+                encoder.copy_texture_to_texture(
+                    buffer.texture.as_image_copy(),
+                    texture.as_image_copy(),
+                    texture.size(),
+                );
+                gpu.queue.submit([encoder.finish()]);
+            }
+            draw = draw.with_texture(*handle);
+        }
         let mut commands = device.make_frame();
         commands.record(draw)?;
-        let desc = FrameDesc::new(RenderTarget::Offscreen(target));
         if !matches!(device.submit(desc, commands)?, FrameOutcome::Rendered(_)) {
             return Err("frame skipped".into());
         }

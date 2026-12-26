@@ -60,7 +60,12 @@ fn sub(p:vec2f)->f32 {
     let size = camera.view_projection[0].yz;
     let uv = frag.xy/size;
     let p = (uv-vec2f(.5,.535))*vec2f(size.x/size.y,-1.);
-    var c = scenery(p,t);
+    // The backdrop goes fully black at 8 s. Only the brand remains until 9 s.
+    let backdrop = 1.-smoothstep(6.95,8.,t);
+    var c = vec3f(0.);
+    if backdrop > 0. {
+        c = scenery(p,t)*backdrop;
+    }
     c *= 1.-.48*dot(uv-.5,uv-.5);
     c *= .82+.11*smoothstep(1.,6.,t);
     let intro = smoothstep(1.95,4.8,t);
@@ -77,7 +82,7 @@ fn sub(p:vec2f)->f32 {
         (1.-smoothstep(.00072-aa,.00072+aa,e*.0125))*secondary);
     c = mix(c,vec3f(.95,.887,.775),fill);
     c += vec3f(.59,.41,.24)*(1.-smoothstep(.00038-aa,.00038+aa,lines))*secondary;
-    c += (hash(frag.xy)-.5)*.004;
+    c += (hash(frag.xy)-.5)*.004*backdrop;
     c = clamp(c,vec3f(0.),vec3f(1.))*smoothstep(0.,1.65,t)*(1.-smoothstep(9.,1199./120.,t));
     return vec4f(select(pow((c+.055)/1.055,vec3f(2.4)),c/12.92,c<=vec3f(.04045)),1.);
 }

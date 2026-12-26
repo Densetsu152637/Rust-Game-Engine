@@ -9,7 +9,7 @@ import tempfile
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("project", type=Path, help="game directory containing project.json")
-    parser.add_argument("--scene", default="ocean", help="ocean, mountain or a trusted WGSL file")
+    parser.add_argument("--scene", default="ocean", help="ocean, ocean-reuse, mountain or a trusted WGSL file")
     parser.add_argument("--size", default="1920x1080")
     parser.add_argument("--fps", choices=("30", "120"), default="30")
     parser.add_argument("--ffmpeg", default="ffmpeg")
@@ -26,7 +26,7 @@ def main():
     if not (0 < h <= w <= 4096 and w * h <= 8388608 and w % 2 == h % 2 == 0):
         parser.error("choose even landscape dimensions within the video decoder limits")
     scene = args.scene
-    if scene not in ("ocean", "mountain"):
+    if scene not in ("ocean", "ocean-reuse", "mountain"):
         scene = str(Path(scene).resolve(strict=True))
     dest = game / "branding"
     if dest.is_symlink() or dest.resolve().parent != game:

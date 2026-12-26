@@ -9,9 +9,9 @@ Nodes: 6. Revision: 1.
 
 | Status | Nodes |
 | ------ | ----- |
-| pending | 6 |
+| pending | 5 |
 | in progress | 0 |
-| in review | 0 |
+| in review | 1 |
 | blocked | 0 |
 | done | 0 |
 | owner-deferred | 0 |
@@ -42,7 +42,7 @@ Open gates: none.
 
 | ID | Title | Kind | Size | Status | Depends on | Security | PRs |
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
-| intro | Reuse sky lighting for the mirrored ocean | pr | large | pending | none |  |  |
+| intro | Reuse sky lighting for the mirrored ocean | pr | large | in review | none |  |  |
 
 ## Dependency graph
 
@@ -127,7 +127,7 @@ Acceptance:
 - Group: branding
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: in review
 - Security: no
 - Depends on: none
 - Aliases: none

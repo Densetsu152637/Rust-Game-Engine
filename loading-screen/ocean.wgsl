@@ -50,7 +50,14 @@ fn light_transport(p:vec2f, solar:vec2f, t:f32, thickness:f32) -> vec3f {
         }
         let optical = (1.-d)*extinction*(.56+shade);
         let direct = exp(-optical);
-        let multiple = .49*exp(-optical*.31)+.11*exp(-optical*.08);
+        // Approximate lateral diffusion within the cloud. Neighbouring light
+        // paths can feed the shadowed side, with a warmer, wider red lobe.
+        let across = normalize(vec3f(ray.z,0.,-ray.x));
+        let spread = across*(.12+.28*d);
+        let sides = cloud_volume(q+spread+ray*.5)+cloud_volume(q-spread+ray*.5);
+        let side_depth = (1.-d)*extinction*(.56+1.325*sides);
+        let diffuse = exp(-side_depth*vec3f(.13,.21,.32));
+        let multiple = .40*exp(-optical*.31)+.20*diffuse;
         scattered += exp(-tau)*absorb*(direct*vec3f(1.,.62,.30)+multiple*vec3f(1.,.38,.21));
         tau += water*.24;
     }
@@ -106,9 +113,9 @@ fn heavens(p:vec2f,t:f32,sun:f32) -> vec3f {
         let clouds = shadow + tint*(.33*edge+.58*lit)*exp(-y*5.3)*(.52+.48*dusk);
         let rim = vec3f(.62,.22,.075)*exp(-r*5.)*(edge*.86+lit*.75+.11);
         var cloud_light = clouds+rim;
-        if i == 0 && a > .001 {
+        if a > .001 {
             let volume = light_transport(p,vec2f(0.,sun),t,density);
-            cloud_light += volume*(.34+.52*dusk)*exp(-2.7*y);
+            cloud_light += volume*(.34+.52*dusk)*exp(-2.7*y)/(1.+.55*j);
         }
         sky = mix(sky,cloud_light,a*.96);
     }
@@ -118,14 +125,18 @@ fn heavens(p:vec2f,t:f32,sun:f32) -> vec3f {
     sky += vec3f(.12,.075,.04)*exp(-abs(r-.035)*60.)*dusk;
     return sky;
 }
+fn elevation(t:f32) -> f32 {
+    let remaining = 1.-clamp(t/6.95,0.,1.);
+    return mix(-.038,.060,1.-remaining*remaining);
+}
 fn scenery(p:vec2f,t:f32) -> vec3f {
-    let sun = mix(-.038,.060,smoothstep(.2,7.85,t));
+    let sun = elevation(t);
     let depth = max(-p.y,0.);
     let w = vec2f(p.x*18.,log(.013+depth)*112.+t*.39);
     let n = noise(w)+.47*noise(w*2.3)-.735;
     let ripple = n*(.002+depth*.045)*smoothstep(0.,.026,depth);
     let reflected = vec2f(p.x+ripple*.24,abs(p.y)+ripple);
-    var c = heavens(reflected,t,sun);
+    var c = sample_sky(reflected,t,sun);
     if p.y < 0. {
         let grazing = clamp(depth/sqrt(1.+dot(p,p)),0.,1.);
         let fresnel = .0204+.9796*pow(1.-grazing,5.);

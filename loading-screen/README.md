@@ -1,6 +1,8 @@
 # Farwake Engine intro
 
-The optional title sequence starts on black, opens on a still ocean, holds the title through the ninth second and fades to black by ten seconds. The renderer submits 300 or 1200 independent frames to the engine's offscreen RenderDevice. It reads back native RGBA8 at 30 or 120 frames per second of animation. No upscaling, interpolation, audio or external artwork is involved.
+The optional ten-second title sequence starts on black and opens on a still ocean. The sun rises fastest at the start and settles at 6.95 seconds. The background fades to black by 8 seconds. The wordmark stays illuminated alone for one second and fades to black over the last second. The renderer submits 300 or 1200 independent frames to the engine's offscreen RenderDevice. It reads back native RGBA8 at 30 or 120 frames per second of animation. No upscaling, interpolation, audio or external artwork is involved.
+
+All three cloud banks trace sunlight through a density field. Two lateral samples per step approximate light diffusing from nearby illuminated water droplets, with wider red transmission. This is a volume approximation. The surface material scattering model assumes a solid boundary and does not apply here.
 
 ## Include it in a game
 
@@ -36,6 +38,11 @@ To check whether live rendering is viable, run the following with the same adapt
 
 ```sh
 cargo run --locked -p engine-render-wgpu --example farwake -- 660 181 ocean 3840 2160 measure
+cargo run --locked -p engine-render-wgpu --example farwake -- 660 181 ocean-reuse 3840 2160 measure
 ```
 
 The first frame warms up and synchronizes. The reported time covers the next 180 offscreen submissions and a single final readback. It excludes initial pipeline creation, presentation, encoding and game loading. It measures elapsed time, not GPU timestamps. A 120 Hz refresh interval is 8.33 ms.
+
+With `--scene ocean-reuse`, one sky pass supplies both the direct view and a bilinear reflection. The title and water still run at native resolution. At 4K this adds two 3864 × 1157 RGBA8 buffers (about 34 MiB together), a depth attachment and a GPU copy. The default `ocean` evaluates the reflected rays directly, avoiding quantization and smoothing of small reflected highlights.
+
+On a Windows RTX 5080 with Vulkan, five alternating runs of the commands above gave medians of 39.815 and 21.117 ms/frame respectively. Comparing the raw RGB output on frames 0, 110, 275, 660, 833, 900, 960, 1020, 1080, 1140 and 1199 gave at most 0.213 mean absolute error on a 0–255 scale per frame. The largest individual channel difference was 43. Both paths produced identical frames during the title hold and final fade. Prefer a movie or still for startup, especially while the game loads.
