@@ -205,16 +205,12 @@ fn a_cancelled_bake_returns_the_error() {
 }
 
 #[test]
-fn a_filter_that_does_not_exist_yet_fails_before_the_trace() {
+fn enabling_seams_preserves_unsplit_charts() {
     let input = mixed_scene();
-    let costly = settings(16_384, 16);
-    let run =
-        |settings: &BakeSettings| try_bake(&input, settings, 1, &AtomicBool::new(false), &never);
-    let seams = BakeSettings {
-        seams: true,
-        ..costly
-    };
-    assert_eq!(run(&seams), Err(LightmapError::Unsupported("seams")));
+    let mut options = settings(8, 1);
+    let expected = bake_on(&input, &options, 1);
+    options.seams = true;
+    assert_eq!(bake_on(&input, &options, 1), expected);
 }
 
 /// Tiny triangles whose distance from the origin shrinks 18 times with each one, along x and along

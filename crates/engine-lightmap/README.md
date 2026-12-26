@@ -8,8 +8,11 @@ publishes the result.
 Games do not compile it. They link `engine-tooling` for their entry point, but the baker is
 behind that crate's default feature `lightmap`, which the generated game manifest turns off.
 
-**Status: `plan`, `bake` and the denoiser work.** The seam fit does not exist yet: a bake with
-`BakeSettings::seams` on returns `LightmapError::Unsupported` before it traces anything.
+Set `BakeSettings::seams` to `true` to reduce lighting differences across UV2 cuts.
+After denoising, the baker fits matching edges within each receiver before it fills padding.
+It pairs valid texels along edges with identical endpoint positions and matching shading
+normals. It skips hard edges and edges shared by more than two triangles. The fit uses
+conjugate gradients per map and leaves the rest of the chart alone. It defaults to off.
 
 - `plan(input, settings, texel_budget)` checks the second UV sets and packs one region per
   receiver into at most 8 maps. It rejects UVs that are not finite or outside 0..=1, charts
