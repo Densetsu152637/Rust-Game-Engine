@@ -14,7 +14,7 @@ use crate::error::{Context, Result, ensure};
 use engine_core::bevy_ecs::world::World;
 use engine_dlss::{Frame, RayReconstruction, ReconstructionFrame, SessionOptions};
 use engine_project::rendering3d::{
-    SceneRenderFrame, UpscalerBackend, UpscalerQuality, UpscalerSettings,
+    CameraInstance3D, SceneRenderFrame, UpscalerBackend, UpscalerQuality, UpscalerSettings,
 };
 use engine_render_pipeline::{
     DepthExport, HostUpscale, OutputTarget, SceneTextures, ViewData, ViewId,
@@ -209,6 +209,7 @@ impl GpuRenderer {
                 }
             }
         };
+        let prior_scene_id = self.committed_main_scene_id();
         let drawn = self.draw_3d(
             frame,
             view,
@@ -218,6 +219,15 @@ impl GpuRenderer {
             UpscaleOwner::Hook(&mut hook),
         );
         self.rt.reconstruct(None);
+        // Presentation can fail after the scene commits. Keep NGX and the
+        // pipeline on the same history even when propagating that failure.
+        let committed = self.committed_main_scene_id() != prior_scene_id;
+        if committed && failed.is_none() {
+            stage.last = Some(now);
+            self.commit_reconstruction(stage, camera);
+        } else {
+            self.upscaler.history.request_reset();
+        }
         let (report, stats) = drawn?;
         if let Some(reason) = failed {
             if ready.load(Ordering::Relaxed) {
@@ -227,21 +237,25 @@ impl GpuRenderer {
             return Ok(None);
         }
         ensure!(!report.aborted, "frame aborted without an RR failure");
+        Ok(Some(stats))
+    }
+
+    #[allow(unreachable_code, unused_variables)] // Uninhabited without the SDK.
+    fn commit_reconstruction(&mut self, stage: Stage, camera: &CameraInstance3D) {
+        let status = stage.session.status();
         let active = ActiveFrame {
             backend: UpscalerBackend::DlssRr,
-            render_size: render,
-            output_size: output,
-            adapter: stage.session.status().device_name.clone(),
+            render_size: status.render_size,
+            output_size: status.output_size,
+            adapter: status.device_name.clone(),
             spatial_aa_skipped: post_effects::spatial_aa_requested(&camera.camera),
             note: None,
         };
         self.upscaler.evaluated += 1;
         self.upscaler.resets += u64::from(stage.session.last_reset() == Some(true));
         self.upscaler.history.commit(camera);
-        self.upscaler.active(request, active);
-        stage.last = Some(now);
+        self.upscaler.active(camera.camera.upscaler, active);
         self.upscaler.reconstruction = Some(stage);
-        Ok(Some(stats))
     }
 }
 

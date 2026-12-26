@@ -295,7 +295,7 @@ impl GpuRenderer {
 
     /// The pipeline's last committed main-view evaluation.
     #[cfg(feature = "dlss")]
-    fn committed_main_scene_id(&self) -> Option<u64> {
+    pub(super) fn committed_main_scene_id(&self) -> Option<u64> {
         self.scene
             .as_ref()
             .and_then(|scene| scene.committed_scene_id(ViewId::MAIN))

@@ -37,5 +37,7 @@ opt-in check (unverified here).
 cargo test -p engine-desktop --features dlss --test ray_tracing reconstructs_rt_lighting -- --ignored --nocapture
 ```
 
-It traces diffuse GI and ambient occlusion, checks history resets and color
-readback, then disables the guide pass to verify conventional fallback.
+With ambient occlusion active, it compares the floor near a red wall with
+diffuse GI off and on. It checks history resets, verifies that an overlay
+error preserves the committed scene history on the next frame, then disables
+the guide pass to verify conventional fallback.
