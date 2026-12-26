@@ -9,8 +9,8 @@ Nodes: 39. Revision: 1.
 
 | Status | Nodes |
 | ------ | ----- |
-| pending | 12 |
-| in progress | 0 |
+| pending | 11 |
+| in progress | 1 |
 | in review | 27 |
 | blocked | 0 |
 | done | 0 |
@@ -41,7 +41,7 @@ Open gates: none.
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
 | boss-lod | Select skinned level of detail per region of one logical actor | pr | large | in review | timings |  | Densetsu152637/Rust-Game-Engine#234 |
 | gpu-skin | Reuse mesh topology and optionally deform skinned meshes on GPU | pr | large | in review | timings |  | Densetsu152637/Rust-Game-Engine#227 |
-| motion-history | Track previous deformed positions for temporal effects | pr | large | pending | gpu-skin |  |  |
+| motion-history | Track previous deformed positions for temporal effects | pr | large | in progress | gpu-skin |  |  |
 | texture-residency | Stream high-detail material mips within a memory budget | pr | large | in review | timings |  | Densetsu152637/Rust-Game-Engine#230 |
 
 ## lighting
@@ -492,6 +492,7 @@ Acceptance:
 
 > See release.md for the workload, comparison protocol and fallback requirements.
 > Before source reuse on 0f9df142, the 1M vertex RTX 5080 replay measured 38.3053–47.2164 ms for CPU and 56.9969–67.0987 ms for synchronous GPU deformation including readback. The cache revision 8160baea passed the GPU parity test. A post-cache performance run is outstanding. CPU remains the default.
+> Merged #227 into train/v0.12.0 at 82eaf0d1. Checkboxes track release evidence separately.
 
 Acceptance:
 - [ ] Compare CPU and GPU positions, normals, tangents, bounds and shadows across animated poses within documented tolerances.
@@ -673,7 +674,7 @@ Acceptance:
 - Group: boss
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: in progress
 - Security: no
 - Depends on: `gpu-skin`
 - Aliases: none
@@ -959,6 +960,7 @@ Acceptance:
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
+> Merged #240 into train/v0.12.0 at 64e13dd7. Checkboxes track release evidence separately.
 
 Acceptance:
 - [ ] Compare full and half resolution smoke against opaque edges and moving characters. Keep sparks, text and important attack cues sharp.

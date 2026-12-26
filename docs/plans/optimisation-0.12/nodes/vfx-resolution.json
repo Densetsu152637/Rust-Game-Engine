@@ -20,7 +20,7 @@
   "id": "vfx-resolution",
   "issues": [],
   "kind": "pr",
-  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.\nMerged #240 into train/v0.12.0 at 64e13dd7. Checkboxes track release evidence separately.",
   "paths": [
     "crates/engine-render-pipeline/src/particles"
   ],
