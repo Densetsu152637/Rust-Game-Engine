@@ -1,6 +1,52 @@
 use super::*;
+use engine_project_core::content::Vertex;
+use engine_project_sim::simulation::{MorphWeights, SkinBinding};
 use glam::Vec3;
 use std::sync::Arc;
+
+#[test]
+fn authored_deformation_pressure_downgrades_then_recovers() {
+    let mut world = World::new();
+    let owner = actor(&mut world);
+    let mut skin = RegionSkin::new(owner, creature::regions(false)).unwrap();
+    let pose = creature::pose(0);
+    let eye = Some(creature::eye(8));
+    let initial = skin.publish(&mut world, &pose, eye).unwrap();
+    assert_eq!(initial.levels, [0, 1, 2]);
+
+    // One authored output with both components must be charged exactly once.
+    let vertex = Vertex {
+        position: [0.; 3],
+        uv: [0.; 2],
+        color: [1.; 4],
+    };
+    let output = GeometryOverride(Arc::new(Mesh {
+        vertices: vec![vertex; 999_000],
+        ..Default::default()
+    }));
+    let authored = world
+        .spawn((SkinBinding::default(), MorphWeights::default(), output))
+        .id();
+    let limited = skin.publish(&mut world, &pose, eye).unwrap();
+    assert_eq!(limited.levels, [0, 0, 0]);
+    assert_eq!(limited.budget_fallbacks, 2);
+    assert_eq!(limited.deformed_vertices, 891);
+    let retained = world.get::<GeometryOverride>(owner).unwrap().0.clone();
+    let extra = GeometryOverride(Arc::new(Mesh {
+        vertices: retained.vertices[..110].to_vec(),
+        ..Default::default()
+    }));
+    let morph = world.spawn((MorphWeights::default(), extra)).id();
+    assert!(skin.publish(&mut world, &pose, eye).is_err());
+    let current = &world.get::<GeometryOverride>(owner).unwrap().0;
+    assert!(Arc::ptr_eq(&retained, current));
+    world.despawn(morph);
+    world.despawn(authored);
+    let restored = skin.publish(&mut world, &pose, eye).unwrap();
+    assert_eq!(restored.levels, initial.levels);
+    assert_eq!(restored.transitions, 2);
+    assert_eq!(restored.budget_fallbacks, 0);
+}
 
 #[test]
 fn mixed_detail_stays_watertight_on_one_body() {

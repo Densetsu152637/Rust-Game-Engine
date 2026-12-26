@@ -1,6 +1,6 @@
 //! The three sections of a sea dragon use a common parameterization.
 
-use engine_project_sim::simulation::region_lod::{Level, Region};
+use super::{Level, Region};
 use glam::{Mat4, Vec3};
 use std::f32::consts::{PI, TAU};
 

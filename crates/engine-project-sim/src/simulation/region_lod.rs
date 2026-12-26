@@ -122,6 +122,8 @@ pub struct Counts {
     pub shadow_triangles: usize,
     /// Changed regions since the last successful publication.
     pub transitions: usize,
+    /// Regions downgraded specifically to stay within the shared vertex budget.
+    pub budget_fallbacks: usize,
 }
 
 #[derive(Component)]
@@ -192,6 +194,41 @@ impl RegionSkin {
         Ok(available)
     }
 
+    // Reserve a drawable level for every region before spending the surplus.
+    // Authoring order sets priority when multiple upgrades compete for space.
+    fn fit(&self, available: usize, levels: &mut [usize]) -> Result<usize> {
+        let reserved = |region: &Region, target| {
+            region
+                .coarse
+                .positions
+                .len()
+                .min(region.level(target).positions.len())
+        };
+        let mut spare = available;
+        for (region, &target) in self.regions.iter().zip(levels.iter()) {
+            spare = spare
+                .checked_sub(reserved(region, target))
+                .ok_or_else(|| invalid("Runtime deformed vertex budget exceeded"))?;
+        }
+        let mut fallbacks = 0;
+        for (region, level) in self.regions.iter().zip(levels) {
+            spare += reserved(region, *level);
+            if region.level(*level).positions.len() > spare {
+                fallbacks += 1;
+                *level = (1..*level)
+                    .rev()
+                    .find(|&i| {
+                        region.detail[i - 1]
+                            .as_ref()
+                            .is_some_and(|mesh| mesh.positions.len() <= spare)
+                    })
+                    .unwrap_or(0);
+            }
+            spare -= region.level(*level).positions.len();
+        }
+        Ok(fallbacks)
+    }
+
     /// Skin selected regions into a single geometry override. Pass an actor-local eye
     /// for adaptive detail or None for the finest available reference geometry.
     ///
@@ -209,24 +246,24 @@ impl RegionSkin {
             return Err(invalid("Invalid camera or palette size"));
         }
         let mut levels = Vec::with_capacity(self.regions.len());
-        let mut vertices = 0;
-        let mut indices = 0usize;
         for (i, region) in self.regions.iter().enumerate() {
             let joint = palette
                 .get(region.joint)
                 .ok_or_else(|| invalid("Region joint outside palette"))?;
             let distance = eye.map(|p| p.distance(joint.transform_point3(region.center)));
             let level = region.choose(distance, self.previous.get(i).copied().unwrap_or(0));
+            levels.push(level);
+        }
+        let budget_fallbacks = self.fit(available, &mut levels)?;
+        let mut vertices = 0;
+        let mut indices = 0usize;
+        for (region, &level) in self.regions.iter().zip(&levels) {
             let source = region.level(level);
             vertices += source.positions.len();
             indices = indices
                 .checked_add(source.indices.len())
                 .filter(|&n| n <= u32::MAX as usize)
                 .ok_or_else(|| invalid("Region index count overflow"))?;
-            if vertices > available {
-                return Err(invalid("Runtime deformed vertex budget exceeded"));
-            }
-            levels.push(level);
         }
         let mut mesh = Mesh {
             vertices: Vec::with_capacity(vertices),
@@ -254,6 +291,7 @@ impl RegionSkin {
             deformed_vertices: vertices,
             shadow_triangles: indices / 3,
             transitions,
+            budget_fallbacks,
         })
     }
 

@@ -7,7 +7,7 @@ use bevy_ecs::prelude::*;
 use engine_project_core::{GeometryOverride, MeshRenderer, content::Mesh};
 use engine_project_sim::simulation::{
     PhysicsBody3D,
-    region_lod::{Counts, RegionSkin},
+    region_lod::{Counts, Level, Region, RegionSkin},
 };
 use engine_replay::{Conditions, Sample, Variant, compare};
 use serde_json::json;

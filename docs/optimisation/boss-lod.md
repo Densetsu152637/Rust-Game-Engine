@@ -21,7 +21,11 @@ There is no runtime stitching or cross-fade.
 
 The native writer rejects concurrent authored skin and morph bindings and
 foreign geometry overrides. The shared runtime limit is one million deformed
-vertices. A failed update preserves the previous output. Avoid static lightmap
+vertices. The selector reserves enough for every coarse region before
+spending the remaining vertices in authoring order. Put the most important
+regions first. The `budget_fallbacks` counter records forced downgrades.
+When even the minimum cannot fit, publication fails and preserves the last
+mesh and hysteresis until the budget recovers. Avoid static lightmap
 baking for these moving surfaces. The CPU path allocates a combined mesh each
 frame and does not provide previous-position attributes across level changes.
 
@@ -58,3 +62,21 @@ between samples, actual shadow draws, GPU time or texture residency. For the
 separate eight-texture residency workload after train integration, run
 `cargo run --release --locked -p engine-desktop --example opt_texture_residency -- --full`.
 Combined visual acceptance and performance measurements remain open.
+
+## Compare rendered silhouettes and shadow draws
+
+Run `cargo run --release --locked -p engine-desktop --example opt_boss_render`
+on a primary wgpu adapter with offscreen 3D and directional shadow support.
+No ray tracing or optional compute features are needed. This unverified
+hardware check uses the full geometry at 384 by 384 pixels over all 41 poses.
+For each camera, it reads the clear target and compares foreground masks from
+the fixed and adaptive meshes. It rejects empty masks and intersection over
+union below 0.90, allowing small differences around scale tips.
+
+The scene uses one indexed caster and one directional cascade. Each variant
+renders with casting off and on. The difference in recorded batches counts
+shadow draws. The JSON multiplies that count by the actual index count divided
+by three for submitted shadow triangles. It rejects zero shadow draws, unequal
+draw counts or a failure to reduce triangle submissions on this camera path.
+This measures submissions and silhouette agreement. It does not time the GPU
+or validate shading, texture residency or temporal reconstruction.
