@@ -84,7 +84,15 @@ mod tests {
         set(BUDGET).unwrap();
         assert_eq!(encoded(id), 3.0);
         assert_eq!(encoded(ViewId(2)), 0.0);
-        assert!(controls.get(id).unwrap().unwrap().settings.froxels.is_none());
+        assert!(
+            controls
+                .get(id)
+                .unwrap()
+                .unwrap()
+                .settings
+                .froxels
+                .is_none()
+        );
         for (tile_pixels, slices, local_lights) in [(0, 8, 0), (1, 7, 0), (1, 8, u32::MAX)] {
             let invalid = ShaftBudget {
                 tile_pixels,
