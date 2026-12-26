@@ -24,6 +24,7 @@ mod host;
 mod presentation;
 mod readback;
 mod setup;
+mod shadow;
 mod view;
 mod view_stages;
 mod view_targets;
@@ -106,6 +107,7 @@ struct ViewState {
     uniform: wgpu::Buffer,
     /// Light list, shadows, atlas, clusters and the `engine::view` groups.
     lighting: ViewLighting,
+    shadow_work: shadow::ShadowWork,
     report: ViewReport,
     committed_report: Option<ViewReport>,
     final_hdr: Option<wgpu::Texture>,
@@ -138,6 +140,7 @@ impl ViewState {
             hiz_report: VisibilityReport::default(),
             uniform,
             lighting,
+            shadow_work: shadow::ShadowWork::default(),
             report: ViewReport::default(),
             committed_report: None,
             final_hdr: None,
@@ -186,6 +189,8 @@ pub struct ScenePipeline {
     shadow_alignment: u32,
     lighting: LightingRenderer,
     atlas: ShadowAtlasConfig,
+    shadow_culling: bool,
+    shadow_timing: bool,
     presentation_sequence: bool,
     presentation_sequence_features: Vec<usize>,
 }
@@ -269,6 +274,8 @@ impl ScenePipeline {
             shadow_alignment,
             lighting,
             atlas: ShadowAtlasConfig::default(),
+            shadow_culling: false,
+            shadow_timing: false,
             presentation_sequence: false,
             presentation_sequence_features: Vec::new(),
         })

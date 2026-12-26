@@ -64,7 +64,9 @@ pub(super) fn run_stage(
         stats,
     } = record;
     if stage == Stage::Shadow {
-        run.state.lighting.clear_shadows(encoder);
+        run.state
+            .shadow_work
+            .begin(&run.state.lighting, resolved, encoder);
     }
     // The resolved states are in registry order and carry the registry index.
     for state in resolved.states.iter_mut().filter(|s| s.stage == stage) {
@@ -119,6 +121,9 @@ pub(super) fn run_stage(
                 }
             }
         }
+    }
+    if stage == Stage::Shadow {
+        run.state.shadow_work.finish(encoder);
     }
     Ok(())
 }
@@ -344,11 +349,14 @@ fn run_builtin(
 
 /// Shadow casters into the pages of the view's shadow atlas.
 fn run_shadows(
-    run: &StageRun<'_, '_>,
+    run: &mut StageRun<'_, '_>,
     encoder: &mut wgpu::CommandEncoder,
     stats: &mut DrawStats,
 ) -> bool {
-    let state = &*run.state;
+    let state = &mut *run.state;
+    if state.shadow_work.reused() {
+        return true;
+    }
     let draws = &state.lighting.draws;
     if draws.is_empty() {
         return false;
@@ -375,13 +383,16 @@ fn run_shadows(
             let size = draw.size as f32;
             pass.set_viewport(draw.x as f32, draw.y as f32, size, size, 0.0, 1.0);
             pass.set_scissor_rect(draw.x, draw.y, draw.size, draw.size);
-            *stats += run.mesh.draw_shadow(
+            let work = &state.shadow_work;
+            let tile = run.mesh.draw_shadow(
                 &mut pass,
                 state.lighting.shadow_group(),
                 &state.mesh,
-                draw.index,
-                run.shadow_alignment,
+                draw.index * run.shadow_alignment,
+                work.selection(draw.view.clip_from_world),
             );
+            state.shadow_work.record(draw.index, tile);
+            *stats += tile;
         }
     }
     true
