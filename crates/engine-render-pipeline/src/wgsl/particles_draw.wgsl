@@ -152,8 +152,7 @@ fn sphere_lighting(in: ShadedOut, albedo: vec3<f32>) -> vec3<f32> {
 }
 
 // `fs` with the group 2 settings; the same premultiplied output.
-@fragment
-fn fs_shaded(in: ShadedOut) -> @location(0) vec4<f32> {
+fn shade_billboard(in: ShadedOut) -> vec4<f32> {
     let texel = textureSample(sprite, sprite_sampler, in.corner * vec2<f32>(0.5, -0.5) + vec2<f32>(0.5));
     var color = in.color;
     if shading.params.y > 0.5 {
@@ -173,4 +172,23 @@ fn fs_shaded(in: ShadedOut) -> @location(0) vec4<f32> {
         color = vec4<f32>(sphere_lighting(in, color.rgb), color.a);
     }
     return vec4<f32>(color.rgb * color.a, color.a);
+}
+
+@fragment
+fn fs_shaded(in: ShadedOut) -> @location(0) vec4<f32> {
+    return shade_billboard(in);
+}
+
+// No depth attachment at half resolution. Match the full-resolution LessEqual
+// test against the same representative texel used by the composite.
+@fragment
+fn fs_half(in: ShadedOut) -> @location(0) vec4<f32> {
+    var full = in;
+    full.position.x = in.position.x * 2.0 + 0.5;
+    full.position.y = in.position.y * 2.0 + 0.5;
+    let color = shade_billboard(full);
+    if in.position.z > textureLoad(scene_depth, vec2<i32>(full.position.xy), 0) {
+        discard;
+    }
+    return color;
 }

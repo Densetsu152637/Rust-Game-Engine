@@ -17,6 +17,7 @@ mod budget;
 mod collide;
 mod gpu;
 mod order;
+mod resolution;
 mod settings;
 mod shade;
 mod sim;
@@ -400,6 +401,12 @@ pub struct ParticleViewReport {
     pub skipped: usize,
     /// Estimated billboard pixels drawn, including protected cues. Absent when disabled.
     pub estimated_pixels: Option<u64>,
+    /// Retained cosmetic emitters actually rasterized at half width and height.
+    pub half_resolution: usize,
+    /// Requested, retained emitters kept sharp by the compatibility checks.
+    pub resolution_fallbacks: usize,
+    /// Full-screen depth-aware composites in draw order.
+    pub composites: usize,
 }
 
 /// A blocking readback of one emitter, for tests and tools.

@@ -2,7 +2,7 @@
 //! passes.
 
 use super::ParticleBlend;
-use crate::targets::{DEPTH_FORMAT, HDR_FORMAT};
+use crate::targets::HDR_FORMAT;
 
 pub(super) fn storage_entry(
     binding: u32,
@@ -88,14 +88,15 @@ fn blend_state(blend: ParticleBlend) -> wgpu::BlendState {
 /// A billboard pipeline with the vertex and fragment entry points `entries`.
 pub(super) fn render_pipeline(
     device: &wgpu::Device,
-    layout: &wgpu::PipelineLayout,
+    layout: Option<&wgpu::PipelineLayout>,
     module: &wgpu::ShaderModule,
     [vertex, fragment]: [&str; 2],
     blend: ParticleBlend,
+    depth: Option<wgpu::TextureFormat>,
 ) -> wgpu::RenderPipeline {
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("engine particles draw"),
-        layout: Some(layout),
+        layout,
         vertex: wgpu::VertexState {
             module,
             entry_point: Some(vertex),
@@ -103,8 +104,8 @@ pub(super) fn render_pipeline(
             buffers: &[],
         },
         primitive: Default::default(),
-        depth_stencil: Some(wgpu::DepthStencilState {
-            format: DEPTH_FORMAT,
+        depth_stencil: depth.map(|format| wgpu::DepthStencilState {
+            format,
             depth_write_enabled: Some(false),
             depth_compare: Some(wgpu::CompareFunction::LessEqual),
             stencil: Default::default(),
