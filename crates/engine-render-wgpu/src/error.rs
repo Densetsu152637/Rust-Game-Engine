@@ -22,7 +22,8 @@ pub enum GpuError {
     Requirements(RequirementError),
     /// A device created by the caller does not meet the requirements.
     AdoptedDevice(RequirementError),
-    /// Sticky device errors, joined with `; `.
+    /// Sticky device errors joined with `; `, or a software Vulkan adapter
+    /// identity mismatch in CI probe builds.
     Faults(String),
     /// A thread panicked while holding the device error log.
     ErrorLogPoisoned,

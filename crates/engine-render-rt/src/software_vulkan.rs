@@ -3,7 +3,74 @@
 use crate::device::{Core, Health, experimental_features_token};
 use crate::layout::scene_bind_group_layout;
 use crate::probe::ProbeKernel;
+use crate::{IDENTITY_TRANSFORM, RtIndices, RtInstanceDesc, RtMeshData, RtScene, RtSceneLimits};
+use crate::{kernel, wgsl};
 use std::sync::Arc;
+
+// The first ray crosses the triangle interior, the second is outside.
+// Neither result is zero, so unwritten output cannot count as a miss.
+const VISIBILITY: &str = r#"
+@group(1) @binding(0) var<storage, read_write> visibility: array<u32, 2>;
+
+@compute @workgroup_size(2)
+fn trace(@builtin(local_invocation_index) index: u32) {
+    let origin = vec3<f32>(3.0 * f32(index), 0.0, -1.0);
+    let hit = rt_occluded(origin, vec3<f32>(0.0, 0.0, 1.0), 0.0, 2.0, 255u);
+    visibility[index] = select(2u, 1u, hit);
+}
+"#;
+
+fn triangle(core: &Arc<Core>) -> RtScene {
+    let limits = RtSceneLimits::for_device(&core.limits);
+    let mut scene = RtScene::with_core(core.clone(), limits).unwrap();
+    let mesh = scene
+        .add_mesh(&RtMeshData {
+            positions: &[[-1.0, -1.0, 0.0], [1.0, -1.0, 0.0], [0.0, 1.0, 0.0]],
+            indices: RtIndices::U32(&[0, 1, 2]),
+            normals: None,
+        })
+        .unwrap();
+    scene
+        .add_instance(&RtInstanceDesc {
+            mesh,
+            transform: IDENTITY_TRANSFORM,
+            mask: 255,
+            custom_index: 0,
+            material_index: 0,
+        })
+        .unwrap();
+    scene.commit().unwrap();
+    scene
+}
+
+fn check_visibility(core: &Arc<Core>) {
+    let scene = triangle(core);
+    let device = &core.device;
+    let label = "software Vulkan visibility";
+    let entries = [kernel::storage_buffer_entry(0, false)];
+    let layout = kernel::bind_group_layout(device, label, &entries);
+    let pipeline = kernel::compute_pipeline(
+        device,
+        label,
+        &[&core.scene_layout, &layout],
+        wgsl::compose(0, VISIBILITY),
+        "trace",
+    );
+    let output = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some(label),
+        size: 8,
+        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
+        mapped_at_creation: false,
+    });
+    let group = kernel::bind_group(device, label, &layout, &[output.as_entire_binding()]);
+    let groups = [kernel::scene_group(core, &scene).unwrap(), &group];
+    let mut encoder = device.create_command_encoder(&Default::default());
+    kernel::dispatch(&mut encoder, label, &pipeline, &groups, 1, 1);
+    core.submit_and_wait(encoder, label).unwrap();
+    let bytes = core.read_buffer(&output, 8, label).unwrap();
+    assert_eq!(bytes, [1, 0, 0, 0, 2, 0, 0, 0]);
+    eprintln!("Direct software visibility readback passed: one hit, one miss");
+}
 
 fn software_adapter(expected: &str) -> wgpu::Adapter {
     let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
@@ -50,6 +117,13 @@ fn ray_query_readback() {
         info: adapter.get_info(),
         health: Arc::new(Health::default()),
     });
+    check_visibility(&core);
+    // Five scene storage buffers plus the full probe's ray and hit buffers.
+    let available = core.limits.max_storage_buffers_per_shader_stage;
+    if available < 7 {
+        eprintln!("Full RT self-test unsupported: needs 7 storage buffers, available {available}");
+        return;
+    }
     let probe = ProbeKernel::new(&core);
     let report = crate::selftest::run(&core, &probe).unwrap();
     eprintln!("Software ray readback {report:?}");

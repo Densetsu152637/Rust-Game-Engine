@@ -24,7 +24,7 @@ run_test() {
         return 1
     fi
     timeout 180s /usr/bin/time -f 'elapsed_s=%e peak_rss_kib=%M' \
-        "${executables[0]}" --ignored --exact "$name" --nocapture 2>&1 | tee "$log" || return 1
+        "${executables[0]}" --include-ignored --exact "$name" --nocapture 2>&1 | tee "$log" || return 1
     grep -q '^test result: ok\. 1 passed;' "$log"
 }
 
@@ -58,6 +58,13 @@ probe() {
 
 main() {
     local output="$PWD/evidence/$1" expected device failed=0
+    if [[ $1 == compare ]]; then
+        export ENGINE_PARITY_IMAGES="$PWD/evidence"
+        run_test backend_parity software_images::reject_other_differences evidence/regression.log
+        run_test backend_parity software_images::compare_drivers evidence/comparison.log
+        grep -q 'All six captures compared' evidence/comparison.log
+        return
+    fi
     mkdir -p evidence
     mkdir "$output"
     case "$1" in
@@ -73,7 +80,7 @@ main() {
             export VK_DRIVER_FILES="$PWD/vrooom/vrooom_icd_release.json"
             expected=vrooom
             ;;
-        *) printf 'Expected lavapipe or vrooom\n' >&2; exit 2 ;;
+        *) printf 'Expected lavapipe, vrooom or compare\n' >&2; exit 2 ;;
     esac
     test -s "$VK_DRIVER_FILES"
     cp "$VK_DRIVER_FILES" "$output/icd.json"

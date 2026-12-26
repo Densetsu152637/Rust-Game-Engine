@@ -59,7 +59,8 @@ The crate opts out of the workspace `unsafe_code = "forbid"` table (as `engine-d
   crate boundary before reaching wgpu; GPU errors and device loss demote the status.
 - **Software Vulkan test**: The [CI probe](software-vulkan.md) checks the Vulkan
   backend, named CPU device and ray-query feature before enabling that one feature
-  with the same token. It runs the self-test directly and never creates an `RtDevice`.
+  with the same token. It checks a known hit and miss, then runs the full self-test
+  where its seven storage buffers fit. It never creates an `RtDevice`.
 - **Reporting:** a suspected wgpu bug found through this crate is reported to
   gfx-rs/wgpu with a reproduction before any workaround lands.
 

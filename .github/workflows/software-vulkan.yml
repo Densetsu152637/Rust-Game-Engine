@@ -5,6 +5,10 @@ on:
     paths:
       - .github/workflows/software-vulkan.yml
       - scripts/ci/software-vulkan.sh
+      - crates/engine-desktop/tests/backend_parity.rs
+      - crates/engine-desktop/tests/backend_parity/software_images.rs
+      - crates/engine-render-pipeline/tests/gpu_indirect.rs
+      - crates/engine-render-rt/src/software_vulkan.rs
 
 permissions:
   contents: read
@@ -63,7 +67,7 @@ jobs:
         if: ${{ !cancelled() && steps.probes.outcome == 'success' }}
         run: |
           if [[ -f evidence/lavapipe/pixels-complete && -f evidence/vrooom/pixels-complete ]]; then
-            diff -qr evidence/lavapipe/1 evidence/vrooom/1
+            bash scripts/ci/software-vulkan.sh compare
           else
             echo '::warning::Incomplete pixel trials. See the failed driver step.'
           fi

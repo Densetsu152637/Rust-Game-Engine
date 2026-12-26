@@ -20,6 +20,9 @@ use engine_render::{
 };
 use std::{collections::BTreeMap, sync::Arc};
 
+#[path = "backend_parity/software_images.rs"]
+mod software_images;
+
 fn camera() -> Camera2D {
     Camera2D {
         logical_size: [64, 64],
