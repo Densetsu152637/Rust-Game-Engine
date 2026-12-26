@@ -37,7 +37,8 @@ Refinement starts at 15% above target.
 
 The runtime updates geometry in place after a successful read. A failed
 replacement keeps the displayed mesh. A missing initial level falls back to the
-base file. Failed levels are remembered until the partition reopens. Proxies
+base file. Failed reads disable only that level until the partition reopens.
+A valid coarse mesh can replace the retained tree even if the base failed. Proxies
 stay visible while near cells load and carry no gameplay or collision components.
 A layer switch, radius or nearest-cell cap can remove coverage. The runtime
 reserves the 64 proxy updates per tick for outgoing near cells first. If the

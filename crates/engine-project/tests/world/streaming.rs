@@ -877,6 +877,36 @@ fn failed_base_preserves_visuals_and_releases_authored_ids_on_reload() {
 }
 
 #[test]
+fn failed_base_does_not_retire_a_later_valid_coarse_proxy() {
+    let dir = level_fixture();
+    fs::write(dir.path().join("cells/0props.hlod.json"), "broken").unwrap();
+    let mut runtime = start(&dir, [0.0; 3]);
+    move_scout(&mut runtime, [50.0, 0.0, 50.0]);
+    tick(&mut runtime);
+    assert!(has(&runtime, 0, "props", "a"));
+    move_scout(&mut runtime, [-450.0, 0.0, 50.0]);
+    tick(&mut runtime);
+    assert_eq!(status(&runtime).proxies, 1);
+    assert_eq!(status(&runtime).proxy_mesh_reads, 1);
+    assert!(!has(&runtime, 0, "props", "a"));
+    runtime.set_frustum_culling(false);
+    assert_eq!(runtime.extract_scene_frame().unwrap().meshes.len(), 2);
+
+    move_scout(&mut runtime, [-900.0, 0.0, 50.0]);
+    tick(&mut runtime);
+    let name = "hlod:streaming:0_0_0@props";
+    let coarse = runtime.entity(name).unwrap();
+    assert_eq!(runtime.extract_scene_frame().unwrap().meshes.len(), 1);
+    for _ in 0..2 {
+        tick(&mut runtime);
+        assert_eq!(runtime.entity(name), Some(coarse));
+        assert_eq!(runtime.extract_scene_frame().unwrap().meshes.len(), 1);
+        assert_eq!(status(&runtime).proxies, 1);
+        assert_eq!(status(&runtime).proxy_mesh_reads, 2);
+    }
+}
+
+#[test]
 fn adjacent_mixed_levels_share_the_edge_over_repeated_round_trips() {
     let dir = fixture(&Options {
         cells: vec![(0, ""), (1, "")],

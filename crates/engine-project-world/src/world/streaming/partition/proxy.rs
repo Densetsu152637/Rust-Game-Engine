@@ -68,12 +68,11 @@ fn show_proxy(
     let Some(mesh) = load_proxy(world, partition, id, level) else {
         // A failed replacement leaves the displayed geometry intact. On first
         // exposure try the legacy file before giving up coverage.
-        if !partition.proxies.contains_key(&id) {
-            if level == 0 {
-                partition.bad_proxies.insert(id);
-            } else {
-                show_proxy(world, partition, id, 0, origin);
-            }
+        if level != 0
+            && !partition.proxies.contains_key(&id)
+            && !partition.failed_levels.contains(&(id, 0))
+        {
+            show_proxy(world, partition, id, 0, origin);
         }
         return;
     };
@@ -199,6 +198,15 @@ fn wanted_proxies(
         } else {
             requested
         };
+        // A missing file cannot consume a visibility slot on its own. Keep any
+        // existing handoff eligible for a different level as the view changes.
+        if shown.is_none()
+            && !partition.handoffs.contains_key(id)
+            && state != Some(CellState::Unloading)
+            && partition.failed_levels.contains(&(*id, level))
+        {
+            continue;
+        }
         wanted.push((distance, *id, level));
     }
     wanted.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
