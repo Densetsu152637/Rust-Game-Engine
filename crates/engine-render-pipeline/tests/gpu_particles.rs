@@ -7,6 +7,9 @@
 //! floor (y = 0) seen by an orthographic top view, 8 pixels per metre at the
 //! default 64 x 64 / 8 m view; screen right is +X and screen down is +Z.
 
+#[path = "gpu_particles/budget.rs"]
+mod budget;
+
 use engine_render_pipeline::BoxResult as Result;
 use engine_render_pipeline::*;
 use engine_render_wgpu::WgpuOptions;

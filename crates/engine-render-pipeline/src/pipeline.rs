@@ -371,6 +371,19 @@ impl ScenePipeline {
         self.decals.reports.lock().ok()?.get(&view).copied()
     }
 
+    /// Opt into per-view cosmetic limits and optional compute pass batching.
+    /// Pass `None` to restore the original behavior without resetting pools.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the shared particle state is poisoned.
+    pub fn set_particle_budget(
+        &mut self,
+        budget: Option<crate::particles::ParticleBudget>,
+    ) -> Result<()> {
+        self.particles.set_budget(budget)
+    }
+
     /// Advance the GPU particle simulation by one scene tick.
     ///
     /// This is the only call that simulates. It records and submits its own

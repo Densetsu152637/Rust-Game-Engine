@@ -2277,6 +2277,7 @@ dependencies = [
  "engine-render",
  "engine-render-hiz",
  "engine-render-wgpu",
+ "engine-replay",
  "glam 0.34.1",
  "naga",
  "pollster 0.4.0",
