@@ -284,7 +284,10 @@ fn incremental_instances_keep_submitted_views_independent() -> Result<()> {
 #[ignore = "full 10k and 60k reference draws require a real GPU adapter"]
 fn incremental_instances_match_single_agent_draws() -> Result<()> {
     let mut rig = Rig::new()?;
-    let quad = quad(&rig.gpu, 0.015);
+    // Opaque neighbours must not compete for the same pixel at equal depth.
+    // Keep the larger glass quads overlapping to exercise blend order.
+    let opaque_quad = quad(&rig.gpu, 0.008);
+    let glass_quad = quad(&rig.gpu, 0.015);
     let view = camera(SIZE, Mat4::IDENTITY, false);
     let lights = LightList::default();
     for count in [10_000, 60_000] {
@@ -303,19 +306,25 @@ fn incremental_instances_match_single_agent_draws() -> Result<()> {
                 } else {
                     Vec3::new(x, y, -5.0)
                 };
-                let mut mesh = unlit(id, &quad, position, tint, None);
+                let geometry = if glass { &glass_quad } else { &opaque_quad };
+                let mut mesh = unlit(id, geometry, position, tint, None);
                 mesh.params.transparent = glass;
                 mesh
             })
             .collect();
+        rig.pipeline.set_incremental_uploads(false);
         rig.pipeline.set_mesh_batching(false);
         let (single, reference) = rig.render(&view, &meshes, None, &lights)?;
+        rig.pipeline.set_incremental_uploads(true);
         rig.pipeline.set_mesh_batching(true);
         let (grouped, pixels) = rig.render(&view, &meshes, None, &lights)?;
         assert_eq!(single.draw_calls, count);
         assert_eq!(grouped.instances, count);
         assert!(grouped.draw_calls < single.draw_calls);
         assert_eq!(pixels, reference);
+        let (_, reused) = rig.render(&view, &meshes, None, &lights)?;
+        assert_eq!(rig.pipeline.instance_uploads(view.id).unwrap().bytes, 0);
+        assert_eq!(reused, reference);
         eprintln!("{count} agents, {} grouped draws", grouped.draw_calls);
     }
     Ok(())

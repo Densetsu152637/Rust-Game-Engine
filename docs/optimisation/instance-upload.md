@@ -3,7 +3,11 @@
 For renderer developers, call `pipeline.set_incremental_uploads(true)` on
 a `ScenePipeline`. Full uploads remain the default. Existing mesh grouping
 stays enabled independently. Use `pipeline.set_mesh_batching(false)` for
-a reference draw per agent. This can exceed the Hi-Z indirect batch budget
+a reference draw per agent. Leave grouping disabled when opaque surfaces
+overlap at equal depth and the winner must follow the renderer's sorted ID
+order. Grouping can reorder different opaque materials. Transparent draws
+keep their back-to-front order in either mode. Disabling grouping can exceed
+the Hi-Z indirect batch budget
 and select direct rendering. Inspect `ViewReport.visibility.fallback`.
 
 `pipeline.instance_uploads(view)` reports instance bytes and queue writes
