@@ -22,7 +22,7 @@ digraph plan {
   "io-audit" [label="io-audit\npending"];
   "io-workers" [label="io-workers\nin review"];
   "light-shafts" [label="light-shafts\nin review"];
-  "motion-history" [label="motion-history\nin progress"];
+  "motion-history" [label="motion-history\nin review"];
   "player-controls" [label="player-controls\nin review"];
   "reflection-search" [label="reflection-search\nin review"];
   "runtime-io" [label="runtime-io\npending"];

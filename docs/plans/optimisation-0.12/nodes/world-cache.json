@@ -20,7 +20,7 @@
   "id": "world-cache",
   "issues": [],
   "kind": "pr",
-  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.\nIntegrated on main from #241 at 84ef1a41. Release evidence tracked separately.",
   "paths": [
     "crates/engine-project-world/src/world/streaming/partition/proxy.rs"
   ],

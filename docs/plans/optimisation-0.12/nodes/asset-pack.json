@@ -20,7 +20,7 @@
   "id": "asset-pack",
   "issues": [],
   "kind": "pr",
-  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.\nIntegrated on main from #245 at 8fd90a7e. Release evidence tracked separately.",
   "paths": [
     "crates/engine-assets/src"
   ],

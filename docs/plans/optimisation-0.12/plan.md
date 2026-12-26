@@ -10,8 +10,8 @@ Nodes: 39. Revision: 1.
 | Status | Nodes |
 | ------ | ----- |
 | pending | 11 |
-| in progress | 1 |
-| in review | 27 |
+| in progress | 0 |
+| in review | 28 |
 | blocked | 0 |
 | done | 0 |
 | owner-deferred | 0 |
@@ -41,7 +41,7 @@ Open gates: none.
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
 | boss-lod | Select skinned level of detail per region of one logical actor | pr | large | in review | timings |  | Densetsu152637/Rust-Game-Engine#234 |
 | gpu-skin | Reuse mesh topology and optionally deform skinned meshes on GPU | pr | large | in review | timings |  | Densetsu152637/Rust-Game-Engine#227 |
-| motion-history | Track previous deformed positions for temporal effects | pr | large | in progress | gpu-skin |  |  |
+| motion-history | Track previous deformed positions for temporal effects | pr | large | in review | gpu-skin |  |  |
 | texture-residency | Stream high-detail material mips within a memory budget | pr | large | in review | timings |  | Densetsu152637/Rust-Game-Engine#230 |
 
 ## lighting
@@ -305,6 +305,7 @@ Acceptance:
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
+> Integrated on main from #245 at 8fd90a7e. Release evidence tracked separately.
 
 Acceptance:
 - [ ] Package static textures by mip and mesh buffers by range with version, bounds, format, digest and metadata. Support local and mounted references.
@@ -408,6 +409,7 @@ Acceptance:
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
+> Integrated on main from #243 at b44bdac1. Release evidence tracked separately.
 
 Acceptance:
 - [ ] Use reconstructed normals and light visibility. Compare a flat surface to waves over a pool floor, reject dry, occluded and out-of-bounds samples.
@@ -641,6 +643,7 @@ Acceptance:
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
+> Integrated on main from #246 at 1f810baf. Release evidence tracked separately.
 
 Acceptance:
 - [ ] Bound queue, concurrency and bytes before work begins. Reuse workers, reserve urgent capacity, prevent starvation and handle cancellation, failure and shutdown without hanging.
@@ -674,7 +677,7 @@ Acceptance:
 - Group: boss
 - Kind: pr
 - Size: large
-- Status: in progress
+- Status: in review
 - Security: no
 - Depends on: `gpu-skin`
 - Aliases: none
@@ -684,6 +687,7 @@ Acceptance:
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
+> Integrated on main from main at 94869e8f. Release evidence tracked separately.
 
 Acceptance:
 - [ ] Verify nonzero limb motion and stationary torso under a fixed camera on CPU and GPU paths. Expose prior displacement for custom vertices.
@@ -981,6 +985,7 @@ Acceptance:
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
+> Integrated on main from #241 at 84ef1a41. Release evidence tracked separately.
 
 Acceptance:
 - [ ] Reuse the in-memory cache and persist derived proxies by project, source revision, mesh settings and format version. Publish atomically and bound disk and RAM use.

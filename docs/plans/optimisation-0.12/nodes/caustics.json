@@ -20,7 +20,7 @@
   "id": "caustics",
   "issues": [],
   "kind": "pr",
-  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.\nIntegrated on main from #243 at b44bdac1. Release evidence tracked separately.",
   "paths": [
     "crates/engine-physics-render/src"
   ],

@@ -25,7 +25,7 @@
   "id": "io-workers",
   "issues": [],
   "kind": "pr",
-  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.\nIntegrated on main from #246 at 1f810baf. Release evidence tracked separately.",
   "paths": [
     "crates/engine-cpu/src/pools.rs"
   ],

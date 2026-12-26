@@ -20,7 +20,7 @@
   "id": "motion-history",
   "issues": [],
   "kind": "pr",
-  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.\nIntegrated on main from main at 94869e8f. Release evidence tracked separately.",
   "paths": [
     "crates/engine-render-pipeline/src/wgsl/motion.wgsl"
   ],
@@ -29,6 +29,6 @@
   "security": false,
   "securityReason": "",
   "size": "large",
-  "status": "in progress",
+  "status": "in review",
   "title": "Track previous deformed positions for temporal effects"
 }
