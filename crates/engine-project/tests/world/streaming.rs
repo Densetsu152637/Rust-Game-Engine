@@ -726,6 +726,76 @@ fn hlod_proxy_is_visible_exactly_when_the_cell_is_not_loaded() {
     );
 }
 
+fn level_fixture() -> tempfile::TempDir {
+    let dir = fixture(&Options {
+        hlod: true,
+        cells: vec![(0, "props")],
+        scout: [-450.0, 0.0, 50.0],
+        ..Options::default()
+    });
+    let path = dir.path().join("world.partition.json");
+    let mut doc: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    doc["cells"][0]["hlod"]["levels"] = json!([
+        {"file":"mid.json","error_mm":1400},
+        {"file":"missing.json","error_mm":3000}
+    ]);
+    fs::write(path, doc.to_string()).unwrap();
+    let mut mid: Value = serde_json::from_str(PROXY).unwrap();
+    mid["vertices"][0]["color"][0] = json!(0);
+    fs::write(dir.path().join("mid.json"), mid.to_string()).unwrap();
+    dir
+}
+
+#[test]
+fn proxy_flight_preserves_identity_coverage_and_layer() {
+    let dir = level_fixture();
+    let mut runtime = start(&dir, [0.0; 3]);
+    let name = "hlod:streaming:0_0_0@props";
+    tick(&mut runtime);
+    let entity = runtime.entity(name).unwrap();
+    let mesh = |runtime: &Runtime| {
+        let world = runtime.app().world();
+        let geometry = world
+            .get::<engine_project::GeometryOverride>(entity)
+            .unwrap();
+        geometry.0.clone()
+    };
+    let base = mesh(&runtime);
+    for x in (450..=900).step_by(25) {
+        move_scout(&mut runtime, [-(x as f32), 0.0, 50.0]);
+        tick(&mut runtime);
+        assert_eq!(runtime.entity(name), Some(entity));
+        assert_eq!(status(&runtime).proxies, 1);
+        assert!(!has(&runtime, 0, "props", "a"));
+    }
+    let mid = mesh(&runtime);
+    assert!(!std::sync::Arc::ptr_eq(&base, &mid));
+    for (a, b) in base.vertices.iter().zip(&mid.vertices) {
+        assert_eq!(a.position, b.position);
+    }
+    move_scout(&mut runtime, [-2000.0, 0.0, 50.0]);
+    tick(&mut runtime);
+    assert!(std::sync::Arc::ptr_eq(&mid, &mesh(&runtime)));
+    let diagnostics = status(&runtime).diagnostics;
+    assert!(diagnostics.iter().any(|s| s.contains("missing.json")));
+    coordinates::rebase_now(runtime.app_mut().world_mut(), [100.0, 0.0, 0.0]).unwrap();
+    tick(&mut runtime);
+    let world = runtime.app().world();
+    assert_eq!(world.get::<Transform>(entity).unwrap().position[0], -100.0);
+    move_scout(&mut runtime, [-50.0, 0.0, 50.0]);
+    tick(&mut runtime);
+    assert!(runtime.entity(name).is_none());
+    assert!(has(&runtime, 0, "props", "a"));
+    move_scout(&mut runtime, [-2100.0, 0.0, 50.0]);
+    tick(&mut runtime);
+    assert!(runtime.entity(name).is_some());
+    assert!(!has(&runtime, 0, "props", "a"));
+    streaming::set_layer_enabled(runtime.app_mut().world_mut(), "streaming", "props", false)
+        .unwrap();
+    tick(&mut runtime);
+    assert!(runtime.entity(name).is_none());
+}
+
 #[test]
 fn hlod_respects_radius_layers_and_the_switch() {
     let mut cells: Vec<(i32, &'static str)> = (0..6).map(|x| (x, "")).collect();

@@ -82,7 +82,9 @@ fn step(
     partition.stats.bytes = 0;
     let origin = origin_of(world);
     sync_config(partition, component);
-    let sources = collect_sources(world, component, origin);
+    partition.proxy_views.clear();
+    let views = (component.hlod && partition.has_levels).then_some(&mut partition.proxy_views);
+    let sources = collect_sources(world, component, origin, views);
     partition.sources = sources.len();
 
     let plan = partition.streamer.plan(&sources);
@@ -127,7 +129,15 @@ fn absolute_position(world: &World, entity: Entity, origin: [f64; 3]) -> Option<
     Some(std::array::from_fn(|i| origin[i] + f64::from(local[i])))
 }
 
-fn collect_sources(world: &mut World, component: &WorldPartition, origin: [f64; 3]) -> Vec<Source> {
+fn collect_sources(
+    world: &mut World,
+    component: &WorldPartition,
+    origin: [f64; 3],
+    mut views: Option<&mut Vec<engine_streaming::ProxyView>>,
+) -> Vec<Source> {
+    use crate::rendering3d::Projection3D;
+    use engine_streaming::ProxyView;
+
     let mut sources = Vec::new();
     let mut query = world.query::<(Entity, &StreamingSource)>();
     let mut found: Vec<(Entity, StreamingSource)> =
@@ -138,6 +148,9 @@ fn collect_sources(world: &mut World, component: &WorldPartition, origin: [f64; 
             continue;
         }
         if let Some(position) = absolute_position(world, entity, origin) {
+            if let Some(output) = &mut views {
+                output.push(ProxyView::perspective(position, std::f64::consts::FRAC_PI_3));
+            }
             sources.push(Source {
                 position,
                 priority: source.priority,
@@ -148,14 +161,23 @@ fn collect_sources(world: &mut World, component: &WorldPartition, origin: [f64; 
     }
     if component.camera_source {
         let mut query = world.query::<(Entity, &crate::rendering3d::Camera3D)>();
-        let mut cameras: Vec<Entity> = query
+        let mut cameras: Vec<_> = query
             .iter(world)
             .filter(|(_, camera)| camera.active)
-            .map(|(entity, _)| entity)
             .collect();
-        cameras.sort_by_key(|entity| entity.to_bits());
-        for entity in cameras {
+        cameras.sort_by_key(|(entity, _)| entity.to_bits());
+        for (entity, camera) in cameras {
             if let Some(position) = absolute_position(world, entity, origin) {
+                if let Some(output) = &mut views {
+                    output.push(match &camera.projection {
+                        Projection3D::Perspective { fov_y_radians, .. } => {
+                            ProxyView::perspective(position, f64::from(*fov_y_radians))
+                        }
+                        Projection3D::Orthographic { height, .. } => {
+                            ProxyView::orthographic(f64::from(*height))
+                        }
+                    });
+                }
                 sources.push(Source {
                     position,
                     priority: 0,
