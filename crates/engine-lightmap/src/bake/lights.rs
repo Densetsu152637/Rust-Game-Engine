@@ -1,8 +1,8 @@
-//! Direct light at a bounce: the light model of the renderer
+//! Direct light at the receiver or a bounce: the light model of the renderer
 //! (`engine-render-pipeline/src/wgsl/lighting.wgsl:97-122`).
 use super::input_error;
 use super::path::product;
-use super::scene::{Hit, Scene};
+use super::scene::Scene;
 use crate::error::{LightmapError, Result};
 use crate::types::{BakeInput, BakeLight, BakeLightShape};
 use engine_bvh::math::{Vec3, add, cross, dot, length, normalize, scale, sub};
@@ -15,7 +15,7 @@ const ALL_SAMPLED: usize = 4;
 const NEAREST2: f32 = 0.0001;
 
 /// A light in the coordinates of the scene.
-struct Light {
+pub(super) struct Light {
     intensity: [f32; 3],
     casts_shadows: bool,
     shape: Shape,
@@ -58,7 +58,14 @@ struct Arrival {
     casts_shadows: bool,
 }
 
+/// A receiver or a bounce, offset from its surface to avoid self-intersection.
+pub(super) struct Sample {
+    pub(super) position: Vec3,
+    pub(super) normal: Vec3,
+}
+
 pub(super) struct Lights {
+    direct: Vec<Light>,
     lights: Vec<Light>,
 }
 
@@ -73,19 +80,36 @@ impl Lights {
                 max: MAX_LIGHTS,
             });
         }
-        let lights = input.lights.iter().map(|source| {
+        let placed = |source: &BakeLight| {
             place(source, scene).map_err(|message| input_error(&source.entity, message))
-        });
+        };
+        let direct = input.lights.iter().filter(|source| source.direct);
         Ok(Self {
-            lights: lights.collect::<Result<_>>()?,
+            lights: input.lights.iter().map(placed).collect::<Result<_>>()?,
+            direct: direct.map(placed).collect::<Result<_>>()?,
         })
     }
 
+    pub(super) fn direct(&self) -> &[Light] {
+        &self.direct
+    }
+
+    pub(super) fn all(&self) -> &[Light] {
+        &self.lights
+    }
+}
+
+impl Light {
     /// An unbiased estimate of the irradiance at `hit` from all lights, and the rays it took.
     ///
     /// Up to [`ALL_SAMPLED`] lights are summed. Of more, one is chosen with a probability in
     /// proportion to its unblocked irradiance here, and the result divided by that probability.
-    pub(super) fn irradiance(&self, scene: &Scene, hit: &Hit, rng: &mut Pcg) -> ([f32; 3], u64) {
+    pub(super) fn irradiance(
+        lights: &[Self],
+        scene: &Scene,
+        hit: &Sample,
+        rng: &mut Pcg,
+    ) -> ([f32; 3], u64) {
         let mut sum = [0.0; 3];
         let mut rays = 0;
         let mut add_visible = |arrival: &Arrival, factor: f64| {
@@ -99,8 +123,8 @@ impl Lights {
                 *sum = ((f64::from(*sum) + f64::from(value) * factor) as f32).min(f32::MAX);
             }
         };
-        if self.lights.len() <= ALL_SAMPLED {
-            for light in &self.lights {
+        if lights.len() <= ALL_SAMPLED {
+            for light in lights {
                 if let Some(arrival) = light.arrival(hit, rng) {
                     add_visible(&arrival, 1.0);
                 }
@@ -111,7 +135,7 @@ impl Lights {
         // the end, every light was chosen with the probability of its share in the whole.
         let mut total = 0.0;
         let mut chosen: Option<(Arrival, f64)> = None;
-        for light in &self.lights {
+        for light in lights {
             let Some(arrival) = light.arrival(hit, rng) else {
                 continue;
             };
@@ -130,7 +154,7 @@ impl Lights {
 
 impl Light {
     /// `None` if no light arrives, wherever the shadows fall.
-    fn arrival(&self, hit: &Hit, rng: &mut Pcg) -> Option<Arrival> {
+    fn arrival(&self, hit: &Sample, rng: &mut Pcg) -> Option<Arrival> {
         let (factor, toward, distance) = match &self.shape {
             // lighting.wgsl:100-104.
             Shape::Directional { toward } => (dot(hit.normal, *toward), *toward, f32::MAX),
@@ -174,7 +198,7 @@ impl Light {
     /// `quarter * cos cos' / r^2` over the four has the integral as its mean. Then one point is
     /// chosen in proportion to its term, and its visibility stands for all four. The mean over
     /// that choice is the sum of the visible terms, so the estimate is unbiased.
-    fn rectangle(&self, hit: &Hit, rng: &mut Pcg) -> Option<(f32, Vec3, f32)> {
+    fn rectangle(&self, hit: &Sample, rng: &mut Pcg) -> Option<(f32, Vec3, f32)> {
         let Shape::Rectangle {
             center,
             direction,

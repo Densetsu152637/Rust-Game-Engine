@@ -232,6 +232,7 @@ fn apply_cell(
             .clone();
         let hydrate_scene = Scene {
             schema: 1,
+            baked_lights: None,
             id: format!("streaming:{}", partition.id),
             entities: authored_all,
             source: PathBuf::new(),

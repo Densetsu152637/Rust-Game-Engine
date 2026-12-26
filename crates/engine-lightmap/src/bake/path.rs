@@ -1,5 +1,5 @@
 //! The paths of one texel. The estimator is derived in the documentation of the parent module.
-use super::lights::Lights;
+use super::lights::{Light, Lights, Sample};
 use super::material::{Materials, Surface};
 use super::scene::{Scene, Start};
 use super::sky::SkyLight;
@@ -60,7 +60,17 @@ impl Tracer<'_> {
                 }
                 let mut rng = Pcg::for_ray(seed, half * count + index);
                 let direction = first_direction(start, lattice(index, shift));
-                let path = self.path(start.origin, direction, &mut rng);
+                let mut path = self.path(start.origin, direction, &mut rng);
+                if !self.lights.direct().is_empty() {
+                    let receiver = Sample {
+                        position: start.origin,
+                        normal: start.normal,
+                    };
+                    let (direct, rays) =
+                        Light::irradiance(self.lights.direct(), self.scene, &receiver, &mut rng);
+                    path.add([FRAC_1_PI; 3], direct);
+                    path.rays += rays;
+                }
                 sum = [0, 1, 2].map(|channel| sum[channel] + f64::from(path.radiance[channel]));
                 inside_solid += u32::from(path.inside_solid);
                 light.rays += path.rays;
@@ -103,9 +113,13 @@ impl Tracer<'_> {
             if throughput == [0.0; 3] {
                 break;
             }
-            let (irradiance, rays) = self.lights.irradiance(self.scene, &hit, rng);
+            let sample = Sample {
+                position: hit.position,
+                normal: hit.normal,
+            };
+            let (light, rays) = Light::irradiance(self.lights.all(), self.scene, &sample, rng);
             path.rays += rays;
-            path.add(throughput.map(|value| value * FRAC_1_PI), irradiance);
+            path.add(throughput.map(|value| value * FRAC_1_PI), light);
             origin = hit.position;
             direction = cosine_hemisphere(hit.normal, rng.next_f32(), rng.next_f32());
         }

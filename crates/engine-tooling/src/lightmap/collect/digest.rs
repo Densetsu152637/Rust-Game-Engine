@@ -173,6 +173,10 @@ impl Hashed<'_> {
             scene_light(&mut digest, &light.light);
         }
         self.air(&mut digest);
+        // Preserve existing hashes for scenes with only indirect lights.
+        for light in self.lights.iter().filter(|light| light.direct) {
+            digest.text(light.entity);
+        }
         digest.finish().to_hex().to_string()
     }
 
@@ -349,6 +353,7 @@ fn material(digest: &mut Digest, material: &MeshMaterial) {
 
 fn receiver(digest: &mut Digest, mark: &LightmapStatic) {
     let LightmapStatic {
+        bake: _,
         version: _,
         density,
         // The caller writes whether the mesh receives.

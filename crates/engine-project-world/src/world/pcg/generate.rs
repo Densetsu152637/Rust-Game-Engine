@@ -154,6 +154,7 @@ fn apply(world: &mut World, volume_entity: Entity, volume: PcgVolume, id: &str) 
                     .clone();
                 let scene = Scene {
                     schema: 1,
+                    baked_lights: None,
                     id: format!("pcg:{id}"),
                     entities: built.entities.clone(),
                     source: std::path::PathBuf::new(),

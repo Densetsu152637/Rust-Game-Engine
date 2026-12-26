@@ -245,6 +245,7 @@ fn cell_documents(
         let stem = cell_stem(*key, layer);
         let document = Scene {
             schema: 1,
+            baked_lights: None,
             id: stem.clone(),
             entities,
             source: PathBuf::new(),

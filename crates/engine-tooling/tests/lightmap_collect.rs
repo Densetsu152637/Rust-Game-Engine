@@ -823,6 +823,16 @@ fn an_absolute_position_is_refused_on_a_child_and_outside_its_limits() {
 }
 
 #[test]
+fn changing_the_bake_mode_invalidates_the_light_hash() {
+    let mut lights = fixture();
+    let original = lights.hash();
+    lights.of("lamp")["LightmapStatic"]["bake"] = json!("indirect");
+    assert_eq!(original, lights.hash());
+    lights.of("lamp")["LightmapStatic"]["bake"] = json!("all");
+    assert_ne!(original, lights.hash());
+}
+
+#[test]
 fn the_hash_covers_the_cone_and_the_size_of_a_light() {
     let mut lights = fixture();
     lights.of("lamp")["SpotLight"] =

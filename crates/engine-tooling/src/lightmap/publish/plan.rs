@@ -18,7 +18,7 @@ use crate::lightmap::types::{
 };
 use engine_lightmap::{BakeOutput, LightmapError, LightmapImage, Region, SkyMode};
 use engine_project::indirect::{MAX_LIGHTMAPS, encode_rgb9e5};
-use engine_project::rendering3d::{LightmapMode, MeshLightmap};
+use engine_project::rendering3d::{BakedLight, BakedLights, LightmapMode, MeshLightmap};
 use engine_project::{Asset, Error};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -85,6 +85,7 @@ impl Plan {
             scene: snapshot.site.scene.clone().into(),
             asset: destination.asset.clone(),
             created_asset: destination.created,
+            baked_lights: direct_lights(collected, &destination.asset),
             input_hash: collected.input_hash.clone(),
             exposure: collected.exposure,
             noise: output.stats.noise,
@@ -532,9 +533,29 @@ pub(crate) fn recorded_prior(snapshot: &Snapshot, asset: &str) -> PriorState {
     prior
 }
 
+fn direct_lights(collected: &CollectedScene, asset: &str) -> Option<BakedLights> {
+    use engine_lightmap::BakeLightShape;
+
+    let mut entities = BTreeMap::<String, Vec<BakedLight>>::new();
+    for light in collected.input.lights.iter().filter(|light| light.direct) {
+        let kind = match &light.shape {
+            BakeLightShape::Directional { .. } => BakedLight::Directional,
+            BakeLightShape::Point { .. } => BakedLight::Point,
+            BakeLightShape::Spot { .. } => BakedLight::Spot,
+            BakeLightShape::Rectangle { .. } => BakedLight::Area,
+        };
+        entities.entry(light.entity.clone()).or_default().push(kind);
+    }
+    (!entities.is_empty()).then(|| BakedLights {
+        asset: asset.to_owned(),
+        entities,
+    })
+}
+
 /// The scene with the bindings and camera references of `record` and no other bindings.
 fn baked_scene(snapshot: &Snapshot, record: &BakeRecord) -> Result<Change> {
     let mut edits = Edits::new(&snapshot.scene.document);
+    edits.set_baked_lights(record.baked_lights.as_ref())?;
     for entity in &snapshot.entities {
         let wanted = record.bindings.get(&entity.id);
         if wanted.and_then(binding_key) != entity.binding.as_ref().and_then(binding_key) {

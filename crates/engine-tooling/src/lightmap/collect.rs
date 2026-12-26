@@ -369,6 +369,7 @@ impl<'a> StaticMesh<'a> {
 struct StaticLight<'a> {
     entity: &'a str,
     light: SceneLight,
+    direct: bool,
 }
 
 /// Everything marked static that takes part in the bake, sorted by entity ID.
@@ -409,6 +410,7 @@ impl<'a> Statics<'a> {
                 .extend(lights.into_iter().map(|light| StaticLight {
                     entity: &entity.id,
                     light,
+                    direct: mark.bake == engine_project::rendering3d::LightBake::All,
                 }));
         }
         let receivers = statics.meshes.iter().filter(|mesh| mesh.receives()).count();
@@ -636,7 +638,9 @@ fn bake_lights(
         .iter()
         .map(|light| {
             let world = matrix_of(worlds, light.entity)?;
-            light::bake_light(light.entity, &light.light, &world, exposure)
+            let mut source = light::bake_light(light.entity, &light.light, &world, exposure)?;
+            source.direct = light.direct;
+            Ok(source)
         })
         .collect()
 }
