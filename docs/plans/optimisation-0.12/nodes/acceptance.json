@@ -14,6 +14,11 @@
       "done": false,
       "origin": "acceptance",
       "text": "Include world streaming as the seventh workload in both the published comparisons and the combined replay."
+    },
+    {
+      "done": false,
+      "origin": "acceptance",
+      "text": "Publish the same support limits, quality presets, fallback diagnostics and default-compatibility checks for world streaming as for the original six workloads. Verify the release evidence covers all seven."
     }
   ],
   "aliases": [],

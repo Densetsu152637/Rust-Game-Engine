@@ -192,6 +192,7 @@ Acceptance:
 - [ ] Publish reproducible comparison tables, support limits and documented quality presets for all six workloads. Preserve old project defaults and report unsupported modes.
 - [ ] Exercise a combined boss, swarm, particles, fluid, lighting and hall replay. Verify toggles, bounded resources and no stale histories. Reconcile README and rendering feature claims with tests.
 - [ ] Include world streaming as the seventh workload in both the published comparisons and the combined replay.
+- [ ] Publish the same support limits, quality presets, fallback diagnostics and default-compatibility checks for world streaming as for the original six workloads. Verify the release evidence covers all seven.
 
 ### acoustic-buffers: Reuse ray dispatch and readback buffers without blocking the mixer
 
