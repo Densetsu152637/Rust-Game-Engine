@@ -8,6 +8,7 @@ use crate::indirect::MaterialArena;
 use crate::instancing::DrawStats;
 use crate::shader::SurfaceOutput;
 use engine_render_wgpu::GpuContext;
+use std::mem::size_of_val;
 
 impl MeshRenderer {
     /// Replay the frame's compacted opaque draws without depth testing.
@@ -38,14 +39,34 @@ impl MeshRenderer {
         state: &mut MeshViewState,
         layouts: &PipelineLayouts,
     ) -> Result<()> {
-        let output = adapter.encode(
+        use crate::visibility::InstanceSource;
+        let stats = &mut state.upload_stats;
+        let source = if let Some(scratch) = &mut state.scratch {
+            let instances = state.instances.as_ref().context("missing mesh instances")?;
+            InstanceSource::Resident {
+                buffer: &instances.0,
+                count: state.queries.len(),
+                scratch,
+                allocations: &mut stats.buffers,
+            }
+        } else {
+            InstanceSource::Cpu(&state.opaque_instances)
+        };
+        let output = adapter.encode_source(
             gpu,
             encoder,
             masks,
-            &state.opaque_instances,
+            source,
             &state.visibility_batches,
             &layouts.instances,
         )?;
+        if state.scratch.is_none() {
+            stats.buffers += 5;
+            if !state.opaque_instances.is_empty() {
+                stats.writes += 1;
+                stats.bytes += size_of_val(state.opaque_instances.as_slice()) as u64;
+            }
+        }
         state.indirect_output = Some(output);
         Ok(())
     }

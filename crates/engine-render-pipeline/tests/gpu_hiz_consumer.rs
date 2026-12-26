@@ -221,6 +221,106 @@ impl Scene {
     }
 }
 
+#[test]
+#[ignore = "requires a real GPU adapter with Hi-Z support"]
+fn incremental_instances_keep_submitted_views_independent() -> Result<()> {
+    let mut rig = Rig::new()?;
+    let scene = Scene::new(&rig.gpu);
+    let lights = LightList::default();
+    let metadata = Scene::metadata();
+    let mut pending = Vec::new();
+    for enabled in [false, true, false] {
+        rig.pipeline.set_incremental_uploads(enabled);
+        for frame in 0..5 {
+            for id in [ViewId::MAIN, ViewId(7)] {
+                let hiz = (frame < 3) == (id == ViewId::MAIN);
+                let mut view = camera(SIZE, Mat4::IDENTITY, hiz);
+                view.id = id;
+                let wall = if (frame == 2) == (id == ViewId::MAIN) {
+                    -3.0
+                } else {
+                    0.0
+                };
+                let meshes = scene.meshes(wall);
+                let output = screen(&rig.gpu, SIZE);
+                let report = rig.pipeline.render_view_with_visibility(
+                    &SceneFrame {
+                        view: &view,
+                        meshes: &meshes,
+                        lights: &lights,
+                        world: None,
+                    },
+                    &output.target,
+                    &mut NoHost,
+                    Some(&metadata),
+                )?;
+                assert_eq!(report.visibility.active, hiz);
+                let stats = rig.pipeline.instance_uploads(id).unwrap();
+                if enabled && frame == 1 {
+                    assert_eq!(stats.bytes, 0);
+                    assert_eq!(stats.buffers, 0);
+                } else if enabled && frame == 2 {
+                    assert_eq!(stats.bytes, 208);
+                } else if !enabled {
+                    assert_eq!(stats.bytes, if hiz { 1248 } else { 624 });
+                }
+                pending.push((wall, output));
+            }
+        }
+    }
+
+    // No readback between submissions. A late overwrite shows up here as
+    // a wrong wall colour on a previously submitted target.
+    for (wall, output) in pending {
+        let pixels = engine_render_wgpu::read_texture_rgba(&rig.gpu, &output.texture, 64, 64)?;
+        let [red, green, _, _] = pixel(&pixels, 64, 32, 32);
+        assert_eq!(red > green, wall == 0.0);
+    }
+    rig.gpu.check_errors()?;
+    Ok(())
+}
+
+#[test]
+#[ignore = "full 10k and 60k reference draws require a real GPU adapter"]
+fn incremental_instances_match_single_agent_draws() -> Result<()> {
+    let mut rig = Rig::new()?;
+    let quad = quad(&rig.gpu, 0.015);
+    let view = camera(SIZE, Mat4::IDENTITY, false);
+    let lights = LightList::default();
+    for count in [10_000, 60_000] {
+        let ids: Vec<_> = (0..count).map(|i| format!("agent-{i:05}")).collect();
+        let meshes: Vec<_> = ids
+            .iter()
+            .enumerate()
+            .map(|(i, id)| {
+                let x = (i % 250) as f32 * 0.02 - 2.5;
+                let y = (i / 250) as f32 * 0.02 - 2.4;
+                let glass = i % 10 == 0;
+                let mut tint = if i % 4 < 2 { RED } else { GREEN };
+                tint[3] = if glass { 0.5 } else { 1.0 };
+                let position = if glass {
+                    Vec3::new(x, y * 0.5, -3.0 - (i % 7) as f32 * 0.01)
+                } else {
+                    Vec3::new(x, y, -5.0)
+                };
+                let mut mesh = unlit(id, &quad, position, tint, None);
+                mesh.params.transparent = glass;
+                mesh
+            })
+            .collect();
+        rig.pipeline.set_mesh_batching(false);
+        let (single, reference) = rig.render(&view, &meshes, None, &lights)?;
+        rig.pipeline.set_mesh_batching(true);
+        let (grouped, pixels) = rig.render(&view, &meshes, None, &lights)?;
+        assert_eq!(single.draw_calls, count);
+        assert_eq!(grouped.instances, count);
+        assert!(grouped.draw_calls < single.draw_calls);
+        assert_eq!(pixels, reference);
+        eprintln!("{count} agents, {} grouped draws", grouped.draw_calls);
+    }
+    Ok(())
+}
+
 fn tags(diagnostic: &VisibilityDiagnostic) -> [usize; 3] {
     ["wall", "hidden", "side"].map(|id| diagnostic.pixels_with_tag(id_hash(id)))
 }
