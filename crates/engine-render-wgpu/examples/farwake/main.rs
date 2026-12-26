@@ -5,7 +5,7 @@ use std::io::{self, Write};
 
 const WIDTH: u32 = 3840;
 const HEIGHT: u32 = 2160;
-const FRAMES: u32 = 960;
+const FRAMES: u32 = 1200;
 
 fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
@@ -16,7 +16,7 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         .transpose()?
         .unwrap_or(FRAMES - first.min(FRAMES));
     if count == 0 || count > FRAMES.saturating_sub(first) {
-        return Err("expected first frame and count within 0..960".into());
+        return Err("expected first frame and count within 0..1200".into());
     }
     let scene = match args.next().as_deref() {
         Some("mountain") => include_str!("mountain.wgsl").to_owned(),

@@ -35,7 +35,7 @@ def main():
     if output.exists() and not args.replace:
         parser.error("intro exists, use --replace to rebake")
     renderer = ["cargo", "run", "--locked", "-q", "-p", "engine-render-wgpu",
-                "--example", "farwake", "--", "0", "960", scene, str(w), str(h)]
+                "--example", "farwake", "--", "0", "1200", scene, str(w), str(h)]
     codec = (["h264_nvenc", "-preset", "p6", "-rc", "vbr", "-cq", "15", "-b:v", "48M",
               "-maxrate", "80M", "-bufsize", "96M", "-bf", "3"] if args.nvenc else
              ["libx264", "-preset", "medium", "-crf", "16"])
@@ -57,7 +57,10 @@ def main():
         if args.replace:
             os.replace(movie, output)
         else:
-            os.link(movie, output)
+            if os.name == 'nt':
+                os.rename(movie, output)
+            else:
+                os.link(movie, output)
     print(output, output.stat().st_size, "bytes")
 
 

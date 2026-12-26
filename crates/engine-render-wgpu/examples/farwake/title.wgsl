@@ -8,13 +8,8 @@ fn brand(p:vec2f)->f32 {
     d=min(d,segment(p,vec2f(-2.645,0.500),vec2f(-2.210,-0.500)));
     d=min(d,segment(p,vec2f(-2.910,-0.110),vec2f(-2.380,-0.110)));
     d=min(d,segment(p,vec2f(-1.710,-0.500),vec2f(-1.710,0.500)));
-    d=min(d,segment(p,vec2f(-1.710,0.500),vec2f(-1.250,0.500)));
-    d=min(d,segment(p,vec2f(-1.250,0.500),vec2f(-1.100,0.460)));
-    d=min(d,segment(p,vec2f(-1.100,0.460),vec2f(-1.000,0.350)));
-    d=min(d,segment(p,vec2f(-1.000,0.350),vec2f(-1.000,0.190)));
-    d=min(d,segment(p,vec2f(-1.000,0.190),vec2f(-1.070,0.070)));
-    d=min(d,segment(p,vec2f(-1.070,0.070),vec2f(-1.220,0.010)));
-    d=min(d,segment(p,vec2f(-1.220,0.010),vec2f(-1.710,0.010)));
+    d=min(d,segment(p,vec2f(-1.710,0.500),vec2f(-1.255,0.500)));
+    d=min(d,segment(p,vec2f(-1.255,0.010),vec2f(-1.710,0.010)));
     d=min(d,segment(p,vec2f(-1.320,0.010),vec2f(-0.920,-0.500)));
     d=min(d,segment(p,vec2f(-0.520,0.500),vec2f(-0.260,-0.500)));
     d=min(d,segment(p,vec2f(-0.260,-0.500),vec2f(0.020,0.260)));
@@ -30,6 +25,8 @@ fn brand(p:vec2f)->f32 {
     d=min(d,segment(p,vec2f(3.610,0.500),vec2f(3.610,-0.500)));
     d=min(d,segment(p,vec2f(3.610,-0.500),vec2f(4.360,-0.500)));
     d=min(d,segment(p,vec2f(3.610,0.010),vec2f(4.200,0.010)));
+    let bowl = p-vec2f(-1.255,.255);
+    d=min(d,abs(length(vec2f(max(bowl.x,0.),bowl.y))-.245)+max(0.,-bowl.x));
     return d;
 }
 fn sub(p:vec2f)->f32 {
@@ -41,18 +38,8 @@ fn sub(p:vec2f)->f32 {
     d=min(d,segment(p,vec2f(-2.810,-0.500),vec2f(-2.810,0.500)));
     d=min(d,segment(p,vec2f(-2.810,0.500),vec2f(-2.040,-0.500)));
     d=min(d,segment(p,vec2f(-2.040,-0.500),vec2f(-2.040,0.500)));
-    d=min(d,segment(p,vec2f(-0.400,0.340),vec2f(-0.500,0.450)));
-    d=min(d,segment(p,vec2f(-0.500,0.450),vec2f(-0.640,0.500)));
-    d=min(d,segment(p,vec2f(-0.640,0.500),vec2f(-0.920,0.500)));
-    d=min(d,segment(p,vec2f(-0.920,0.500),vec2f(-1.090,0.410)));
-    d=min(d,segment(p,vec2f(-1.090,0.410),vec2f(-1.180,0.210)));
-    d=min(d,segment(p,vec2f(-1.180,0.210),vec2f(-1.180,-0.210)));
-    d=min(d,segment(p,vec2f(-1.180,-0.210),vec2f(-1.090,-0.410)));
-    d=min(d,segment(p,vec2f(-1.090,-0.410),vec2f(-0.920,-0.500)));
-    d=min(d,segment(p,vec2f(-0.920,-0.500),vec2f(-0.640,-0.500)));
-    d=min(d,segment(p,vec2f(-0.640,-0.500),vec2f(-0.420,-0.410)));
-    d=min(d,segment(p,vec2f(-0.420,-0.410),vec2f(-0.420,-0.030)));
-    d=min(d,segment(p,vec2f(-0.420,-0.030),vec2f(-0.740,-0.030)));
+    d=min(d,segment(p,vec2f(-0.410,-0.190),vec2f(-0.410,-0.030)));
+    d=min(d,segment(p,vec2f(-0.410,-0.030),vec2f(-0.740,-0.030)));
     d=min(d,segment(p,vec2f(0.820,-0.500),vec2f(0.820,0.500)));
     d=min(d,segment(p,vec2f(2.050,-0.500),vec2f(2.050,0.500)));
     d=min(d,segment(p,vec2f(2.050,0.500),vec2f(2.820,-0.500)));
@@ -61,6 +48,11 @@ fn sub(p:vec2f)->f32 {
     d=min(d,segment(p,vec2f(3.670,0.500),vec2f(3.670,-0.500)));
     d=min(d,segment(p,vec2f(3.670,-0.500),vec2f(4.420,-0.500)));
     d=min(d,segment(p,vec2f(3.670,0.010),vec2f(4.260,0.010)));
+    let g=p-vec2f(-.81,0.);
+    let radial = g/vec2f(.418,.5);
+    if radial.x<.0 || radial.y>.57 || radial.y<-.376 {
+        d=min(d,abs(length(radial)-1.)*.46);
+    }
     return d;
 }
 @fragment fn fs_main(@builtin(position) frag:vec4f)->@location(0) vec4f{
@@ -80,10 +72,12 @@ fn sub(p:vec2f)->f32 {
     let secondary = smoothstep(3.2,5.35,t);
     c *= 1.-alpha*.31*exp(-title.y*title.y*130.-title.x*title.x*8.);
     c += vec3f(.072,.053,.032)*exp(-b*5.)*alpha;
-    let fill = max((1.-smoothstep(.022,.031,b))*alpha,(1.-smoothstep(.032,.076,e))*secondary);
+    let aa = .82/size.y;
+    let fill = max((1.-smoothstep(.00149-aa,.00149+aa,b*(.057+.002*intro)))*alpha,
+        (1.-smoothstep(.00072-aa,.00072+aa,e*.0125))*secondary);
     c = mix(c,vec3f(.95,.887,.775),fill);
-    c += vec3f(.59,.41,.24)*(1.-smoothstep(.00013,.00058,lines))*secondary;
+    c += vec3f(.59,.41,.24)*(1.-smoothstep(.00038-aa,.00038+aa,lines))*secondary;
     c += (hash(frag.xy)-.5)*.004;
-    c = clamp(c,vec3f(0.),vec3f(1.))*smoothstep(0.,1.65,t);
+    c = clamp(c,vec3f(0.),vec3f(1.))*smoothstep(0.,1.65,t)*(1.-smoothstep(9.,1199./120.,t));
     return vec4f(select(pow((c+.055)/1.055,vec3f(2.4)),c/12.92,c<=vec3f(.04045)),1.);
 }

@@ -1,6 +1,6 @@
 # Farwake Engine intro
 
-The optional title sequence starts on black, opens on a still ocean and holds the title as the sun rises. The renderer submits 960 independent frames to the engine's offscreen RenderDevice. It reads back native RGBA8 at 120 frames per second of animation. No upscaling, interpolation, audio or external artwork is involved.
+The optional title sequence starts on black, opens on a still ocean and holds the title through the ninth second and fades to black by ten seconds. The renderer submits 1200 independent frames to the engine's offscreen RenderDevice. It reads back native RGBA8 at 120 frames per second of animation. No upscaling, interpolation, audio or external artwork is involved.
 
 ## Include it in a game
 
