@@ -11,9 +11,9 @@ Nodes: 204. Revision: 7.
 | ------ | ----- |
 | pending | 0 |
 | in progress | 0 |
-| in review | 1 |
+| in review | 0 |
 | blocked | 2 |
-| done | 198 |
+| done | 199 |
 | owner-deferred | 3 |
 
 Open gates: none.
@@ -148,7 +148,7 @@ Open gates: none.
 
 | ID | Title | Kind | Size | Status | Depends on | Security | PRs |
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
-| std-perf-extraction-profile | extraction benchmark and release profile | pr | few-medium | in review | std-perf-render, std-project-split-logic |  | Densetsu152637/Rust-Game-Engine#139, Densetsu152637/Rust-Game-Engine#202 |
+| std-perf-extraction-profile | extraction benchmark and release profile | pr | few-medium | done | std-perf-render, std-project-split-logic |  | Densetsu152637/Rust-Game-Engine#139, Densetsu152637/Rust-Game-Engine#202 |
 | std-perf-render | render benchmarks and measured render changes | pr | large | done | std-render-pipeline-lints, std-render-post-hiz |  | Densetsu152637/Rust-Game-Engine#100 |
 
 ## render-pipelining
@@ -838,7 +838,7 @@ graph TD
   n133 --> n202
   n23 --> n203
   classDef done fill:#d4f4d4
-  class n0,n1,n2,n3,n4,n5,n6,n7,n8,n9,n10,n11,n12,n14,n15,n17,n19,n20,n21,n22,n23,n24,n25,n26,n27,n28,n29,n30,n31,n32,n33,n34,n35,n36,n38,n39,n40,n41,n42,n43,n44,n45,n46,n47,n48,n49,n50,n51,n52,n53,n55,n56,n57,n58,n59,n60,n61,n62,n63,n64,n65,n66,n67,n68,n69,n70,n71,n72,n73,n74,n75,n76,n77,n78,n79,n80,n81,n82,n83,n84,n85,n86,n87,n88,n89,n90,n91,n92,n93,n94,n95,n96,n97,n98,n99,n100,n101,n102,n103,n104,n105,n106,n107,n108,n109,n110,n111,n112,n113,n114,n115,n116,n118,n119,n120,n121,n122,n123,n124,n125,n126,n127,n128,n129,n130,n131,n132,n133,n134,n135,n136,n137,n138,n139,n140,n141,n142,n143,n144,n145,n146,n147,n148,n149,n150,n151,n152,n153,n154,n155,n156,n157,n158,n159,n160,n161,n162,n163,n164,n165,n166,n167,n168,n169,n170,n171,n172,n173,n174,n175,n176,n177,n178,n179,n180,n181,n182,n183,n184,n185,n186,n187,n188,n189,n190,n191,n192,n193,n194,n195,n196,n197,n198,n199,n200,n201,n202,n203 done
+  class n0,n1,n2,n3,n4,n5,n6,n7,n8,n9,n10,n11,n12,n14,n15,n17,n19,n20,n21,n22,n23,n24,n25,n26,n27,n28,n29,n30,n31,n32,n33,n34,n35,n36,n38,n39,n40,n41,n42,n43,n44,n45,n46,n47,n48,n49,n50,n51,n52,n53,n55,n56,n57,n58,n59,n60,n61,n62,n63,n64,n65,n66,n67,n68,n69,n70,n71,n72,n73,n74,n75,n76,n77,n78,n79,n80,n81,n82,n83,n84,n85,n86,n87,n88,n89,n90,n91,n92,n93,n94,n95,n96,n97,n98,n99,n100,n101,n102,n103,n104,n105,n106,n107,n108,n109,n110,n111,n112,n113,n114,n115,n116,n117,n118,n119,n120,n121,n122,n123,n124,n125,n126,n127,n128,n129,n130,n131,n132,n133,n134,n135,n136,n137,n138,n139,n140,n141,n142,n143,n144,n145,n146,n147,n148,n149,n150,n151,n152,n153,n154,n155,n156,n157,n158,n159,n160,n161,n162,n163,n164,n165,n166,n167,n168,n169,n170,n171,n172,n173,n174,n175,n176,n177,n178,n179,n180,n181,n182,n183,n184,n185,n186,n187,n188,n189,n190,n191,n192,n193,n194,n195,n196,n197,n198,n199,n200,n201,n202,n203 done
   classDef blocked fill:#f8d4d4
   class n13,n16 blocked
 ```
@@ -1362,11 +1362,12 @@ Acceptance:
 > **Handoff notes:** none.
 > Docker Desktop on Windows exposed the RTX 5080 through nvidia-smi with --gpus all and graphics enabled. The Linux Vulkan loader reported no drivers and ERROR_INCOMPATIBLE_DRIVER. Native Linux NVIDIA Vulkan validation remains open.
 > At 8e557e93 on Windows, RTX 5080 tests passed, including rejection of both endpoint copies. RGB mean absolute error was 32.319 across 630 disoccluded pixels, 7.416 across 546 remaining foreground pixels and 0.175 across 5950 transparency pixels. Linux GPU execution is still unverified.
+> The [Linux workspace suite](https://github.com/Densetsu152637/Rust-Game-Engine/actions/runs/51909273534/job/160490667728) passed at e97677aa. This covers packaging and the default build without SDK support. Native Linux execution still needs NVIDIA Vulkan.
 
 Acceptance:
-- [ ] packaging tests pass in CI (`cargo test -p engine-tooling --locked packaging`)
+- [x] packaging tests pass in CI (`cargo test -p engine-tooling --locked packaging`)
 - [ ] hardware evidence on the RTX 5080 (Linux FG run and image-quality set, `cargo test -p engine-desktop --locked -- --include-ignored`) recorded with the user present
-- [ ] unsupported errors elsewhere (`cargo test -p engine-dlss --locked`)
+- [x] unsupported errors elsewhere (`cargo test -p engine-dlss --locked`)
 
 ### dlss-ray-reconstruction: Integrate ray reconstruction into desktop rendering
 
@@ -4496,7 +4497,7 @@ Acceptance:
 - Group: std-perf
 - Kind: pr
 - Size: few-medium
-- Status: in review
+- Status: done
 - Security: no
 - Depends on: `std-perf-render`, `std-project-split-logic`
 - Aliases: none
@@ -4521,12 +4522,13 @@ Acceptance:
 > #139 provided the benchmark. #202 repairs the fixture and records the hosted profile comparison.
 > Hosted run 51894836148, job 160444465469 recorded 180 run medians. At 16384 entities, medians of five medians with Cargo defaults were 5.888 ms moving and 38.44 ms sprites. A single codegen unit reduced CLI size from 116004040 to 92824432 bytes but slowed sprite extraction by 14.57 to 24.24 percent. The thin LTO ranges overlapped the defaults. Keep 16 units, lto=false and unwind. See docs/testing.md in #202 for every size and profile.
 > The defaults step in run 51901449083 completed the locked engine-tooling release build on 7c04841e.
+> Merged as 091542d5 (#202). The [Linux workspace suite](https://github.com/Densetsu152637/Rust-Game-Engine/actions/runs/51909273534/job/160490667728) passed at e97677aa. The final three-profile comparison passed in run 51901449083.
 
 Acceptance:
 - [x] extraction numbers recorded in Outcome
 - [x] the chosen profile's numbers recorded
 - [x] `cargo build --release -p engine-tooling --locked` with the chosen profile
-- [ ] `cargo test --workspace --locked`
+- [x] `cargo test --workspace --locked`
 
 ### std-perf-render: render benchmarks and measured render changes
 
