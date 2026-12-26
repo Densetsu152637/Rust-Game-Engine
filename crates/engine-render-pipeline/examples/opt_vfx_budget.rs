@@ -79,7 +79,14 @@ fn target(gpu: &GpuContext, size: u32) -> OutputTarget {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Experiment {
+    Batch,
+    Budget,
+}
+
 struct Replay<'a> {
+    experiment: Experiment,
     gpu: &'a GpuContext,
     pipeline: ScenePipeline,
     view: ViewData,
@@ -107,8 +114,12 @@ impl Replay<'_> {
             .map(|e| (e.id.clone(), u8::from(e.blend == ParticleBlend::Additive)))
             .collect();
         self.pipeline.set_particle_budget(Some(ParticleBudget {
-            batch: candidate,
-            pixels: if candidate { pixels } else { u64::MAX },
+            batch: candidate && self.experiment == Experiment::Batch,
+            pixels: if candidate && self.experiment == Experiment::Budget {
+                pixels
+            } else {
+                u64::MAX
+            },
             cosmetics,
         }))?;
         self.counters.push(Vec::with_capacity(frames));
@@ -117,12 +128,19 @@ impl Replay<'_> {
 
     // Compare the actual GPU slots before timing, without charging readback
     // submissions or waits to the measured frames.
-    fn validate_pools(&mut self, frames: usize) -> BoxResult<()> {
+    fn validate_pools(&mut self, frames: usize) -> BoxResult<Vec<Vec<usize>>> {
+        self.render()?;
+        let empty = self.pipeline.read_scene_hdr(self.view.id)?;
+        let mut coverage = Vec::new();
         let mut reference = Vec::new();
         for variant in [Variant::Baseline, Variant::Candidate] {
             self.reset(variant, frames)?;
+            let mut changed = Vec::with_capacity(frames);
             for frame in 0..frames {
                 self.step(frame)?;
+                let image = self.pipeline.read_scene_hdr(self.view.id)?;
+                let pixels = image.pixels.iter().zip(&empty.pixels);
+                changed.push(pixels.filter(|(a, b)| a != b).count());
                 let mut hash = DefaultHasher::new();
                 for emitter in &self.emitters {
                     let pool = self
@@ -132,14 +150,32 @@ impl Replay<'_> {
                     bytemuck::cast_slice::<_, u8>(&pool.particles).hash(&mut hash);
                     bytemuck::bytes_of(&pool.counters).hash(&mut hash);
                 }
+                if self.experiment == Experiment::Batch {
+                    bytemuck::cast_slice::<_, u8>(&image.pixels).hash(&mut hash);
+                }
                 if variant == Variant::Baseline {
                     reference.push(hash.finish());
                 } else if reference.get(frame) != Some(&hash.finish()) {
-                    return Err(format!("pool divergence at frame {frame}").into());
+                    return Err(format!("validation divergence at frame {frame}").into());
                 }
             }
+            coverage.push(changed);
         }
         self.counters.clear();
+        Ok(coverage)
+    }
+
+    fn render(&mut self) -> BoxResult<()> {
+        self.pipeline.render_view(
+            &SceneFrame {
+                view: &self.view,
+                meshes: &[],
+                lights: &LightList::default(),
+                world: None,
+            },
+            &self.output,
+            &mut NoHost,
+        )?;
         Ok(())
     }
 
@@ -161,16 +197,7 @@ impl Replay<'_> {
         }
         let simulation_ns = u64::try_from(start.elapsed().as_nanos()).ok();
         let start = Instant::now();
-        self.pipeline.render_view(
-            &SceneFrame {
-                view: &self.view,
-                meshes: &[],
-                lights: &LightList::default(),
-                world: None,
-            },
-            &self.output,
-            &mut NoHost,
-        )?;
+        self.render()?;
         let encoding_ns = u64::try_from(start.elapsed().as_nanos()).ok();
         self.gpu.wait_idle()?;
         let view = self
@@ -189,11 +216,18 @@ impl Replay<'_> {
     }
 }
 
-fn run(gpu: &GpuContext, burst: Burst, size: u32, frames: usize) -> BoxResult<()> {
+fn run(
+    gpu: &GpuContext,
+    burst: Burst,
+    experiment: Experiment,
+    size: u32,
+    frames: usize,
+) -> BoxResult<()> {
     let projection = orthographic(-2.0, 2.0, -2.0, 2.0, 0.1, 10.0);
     let dims = [size; 2];
     let view = ViewData::new(ViewId::MAIN, Mat4::IDENTITY, projection, dims, dims)?;
     let replay = RefCell::new(Replay {
+        experiment,
         gpu,
         pipeline: ScenePipeline::new(gpu.clone())?,
         view,
@@ -202,9 +236,9 @@ fn run(gpu: &GpuContext, burst: Burst, size: u32, frames: usize) -> BoxResult<()
         ticks: burst.ticks,
         counters: Vec::new(),
     });
-    replay.borrow_mut().validate_pools(frames)?;
+    let coverage = replay.borrow_mut().validate_pools(frames)?;
     let name = format!(
-        "{} emitters, {} active, {} ticks, smoke radius {}",
+        "{experiment:?}: {} emitters, {} active, {} ticks, smoke radius {}",
         burst.count, burst.active, burst.ticks, burst.radius
     );
     let mut conditions = Conditions::new(&name, SEED, [size; 2], "fixed orthographic");
@@ -236,7 +270,9 @@ fn run(gpu: &GpuContext, burst: Burst, size: u32, frames: usize) -> BoxResult<()
     let counters = replay.into_inner().counters;
     let report = result?.json()?;
     let measured = &counters[2..];
-    println!(r#"{{"timings":{report},"tick_and_draw_work":{measured:?}}}"#);
+    println!(
+        r#"{{"timings":{report},"tick_and_draw_work":{measured:?},"changed_pixels":{coverage:?}}}"#
+    );
     Ok(())
 }
 
@@ -252,7 +288,9 @@ fn main() -> BoxResult<()> {
             ticks,
             radius,
         };
-        run(&gpu, burst, size, frames)?;
+        for experiment in [Experiment::Batch, Experiment::Budget] {
+            run(&gpu, burst, experiment, size, frames)?;
+        }
     }
     Ok(())
 }

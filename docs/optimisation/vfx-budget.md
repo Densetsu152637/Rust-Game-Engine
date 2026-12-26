@@ -46,16 +46,25 @@ The first two commands need only a CPU. The rest require a native headless
 wgpu adapter supporting the standard scene pipeline and compute storage
 buffers. A missing adapter fails the run. Run the ignored regression first
 to check per-tick GPU state, repeated ticks, alpha order, protected warning
-pixels against a warning-only scene and restoration of unrestricted draws.
+pixels against a warning-only scene, an opaque edge, perspective admission
+across a repeated-tick rebase and restoration of unrestricted draws.
 
-Each replay prints three JSON lines for sparse, dense and four-tick bursts
+Each replay prints six JSON lines for sparse, dense and four-tick bursts
 of smoke, sparks and a protected red warning. Seed 42 drives the emitter
 seeds. Smoke runs use six frames at 128 square, full runs 120 at 1024
 square. The reference uses separate passes with unlimited coverage
-accounting. The candidate batches and allows two screens of cosmetic
-coverage. The combined comparison cannot isolate the cost of either switch.
-Each profile compares GPU pool and counter digests before measurement.
-The timed replay checks tick IDs and spawn totals without readbacks.
+accounting. Each profile has two independent comparisons. `Batch` only
+enables compute pass batching. `Budget` keeps separate passes and allows
+two screens of cosmetic coverage. Each comparison checks GPU pool and
+counter digests before measurement. Batching also checks exact scene HDR
+pixel equality by digest. The timed replay checks tick IDs and spawn totals
+without readbacks.
+
+`changed_pixels` holds two arrays of per-frame measurements from the
+untimed GPU validation, baseline first. Each count is the number of HDR
+pixels differing from an empty render of the same view. Overlapping
+billboards contribute once to this visible area. Use the separate coverage
+estimate to assess overlap.
 
 Read `timings` according to [the replay protocol](timings.md).
 `sample.work` counts estimated pixels. `tick_and_draw_work` follows the

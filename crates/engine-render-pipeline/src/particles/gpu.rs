@@ -339,7 +339,10 @@ impl ParticleShared {
         let mut encoder = self.command_encoder("engine particles origin shift");
         {
             let mut pass = compute_pass(&mut encoder, "engine particles origin shift");
-            for live in state.emitters.values() {
+            for live in state.emitters.values_mut() {
+                // A repeated tick moves pools without replacing their emitters.
+                // Keep the coverage center in the same local frame as the slots.
+                live.emitter.position += shift;
                 self.upkeep
                     .translate(&self.gpu.queue, &mut pass, &live.list, shift);
             }

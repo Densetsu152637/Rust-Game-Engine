@@ -77,6 +77,33 @@ mod tests {
     use glam::Mat4;
 
     #[test]
+    fn perspective_cost_tracks_the_camera_relative_center() {
+        let dims = [64; 2];
+        let fov = std::f32::consts::FRAC_PI_2;
+        let projection = glam::camera::rh::proj::directx::perspective(fov, 1.0, 0.1, 20.0);
+        let camera = Mat4::IDENTITY;
+        let mut view = ViewData::new(ViewId::MAIN, camera, projection, dims, dims).unwrap();
+        let mut emitter = ParticleEmitter {
+            position: -4.0 * Vec3::Z,
+            size: [1.0; 2],
+            ..Default::default()
+        };
+        let budget = ParticleBudget {
+            pixels: 400,
+            batch: true,
+            cosmetics: [(emitter.id.clone(), 1)].into(),
+        };
+        let select = |v: &ViewData, e: &ParticleEmitter| budget.select(v, [(e, 1)].into_iter());
+        let before = select(&view, &emitter);
+        assert!(before.0[0]);
+        emitter.position.z -= 3.0;
+        view.world_from_view = Mat4::from_translation(-3.0 * Vec3::Z);
+        assert_eq!(select(&view, &emitter), before);
+        view.world_from_view = Mat4::from_translation(-5.0 * Vec3::Z);
+        assert!(!select(&view, &emitter).0[0]);
+    }
+
+    #[test]
     fn priorities_control_admission_only_and_unlisted_cues_survive_zero() {
         let identity = Mat4::IDENTITY;
         let view = ViewData::new(ViewId::MAIN, identity, identity, [64; 2], [64; 2]).unwrap();
