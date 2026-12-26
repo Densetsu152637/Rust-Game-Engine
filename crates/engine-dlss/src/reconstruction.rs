@@ -22,7 +22,7 @@ impl ReconstructionFrame {
     pub fn validate(&self) -> Result<()> {
         self.frame.validate()?;
         for matrix in [&self.world_to_view, &self.view_to_clip] {
-            for row in matrix.chunks_exact(4) {
+            for row in matrix.as_chunks::<4>().0 {
                 if !row.iter().all(|x| x.is_finite()) || row.iter().all(|&x| x == 0.) {
                     return Err(Error::InvalidInput("invalid RR camera transform".into()));
                 }
