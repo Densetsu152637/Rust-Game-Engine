@@ -21,7 +21,7 @@
   "id": "dlss-rr-evaluate",
   "issues": [],
   "kind": "pr",
-  "notes": "Native Windows RTX 5080 verification on 0fdb930b completed three evaluations at 853 by 480 to 1280 by 720. Native SR and FG regression tests and five library tests passed.",
+  "notes": "Native Windows RTX 5080 verification on 0fdb930b completed three evaluations at 853 by 480 to 1280 by 720. Native SR and FG regression tests and five library tests passed.\nAt ef5b55fd the RTX 5080 returned native reset flags true, false, true. An unrelated queue was rejected, as was a destroyed input.",
   "paths": [
     "crates/engine-dlss"
   ],
@@ -32,6 +32,6 @@
   "security": false,
   "securityReason": "",
   "size": "large",
-  "status": "in progress",
+  "status": "in review",
   "title": "Evaluate ray reconstruction through the native NGX bridge"
 }

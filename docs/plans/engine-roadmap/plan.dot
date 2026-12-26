@@ -17,9 +17,10 @@ digraph plan {
   "dlss5-neural" [label="dlss5-neural\nblocked"];
   "dlss-fg-context-params" [label="dlss-fg-context-params\nin review"];
   "dlss-fg-presentation" [label="dlss-fg-presentation\nin review"];
-  "dlss-linux-iq-validation" [label="dlss-linux-iq-validation\nin progress"];
+  "dlss-linux-iq-validation" [label="dlss-linux-iq-validation\nin review"];
   "dlss-ray-reconstruction" [label="dlss-ray-reconstruction\npending"];
-  "dlss-rr-evaluate" [label="dlss-rr-evaluate\nin progress"];
+  "dlss-reflex" [label="dlss-reflex\nowner-deferred"];
+  "dlss-rr-evaluate" [label="dlss-rr-evaluate\nin review"];
   "dxc-third-party-notices" [label="dxc-third-party-notices\ndone"];
   "editor-open-project" [label="editor-open-project\ndone"];
   "engine-facade" [label="engine-facade\ndone"];
@@ -222,6 +223,7 @@ digraph plan {
   "std-tooling" -> "dlss-linux-iq-validation";
   "dlss-rr-evaluate" -> "dlss-ray-reconstruction";
   "rt-guide-buffers" -> "dlss-ray-reconstruction";
+  "dlss-fg-presentation" -> "dlss-reflex";
   "dlss-fg-context-params" -> "dlss-rr-evaluate";
   "std-dlss" -> "dlss-rr-evaluate";
   "std-project-split-core-lints-b" -> "editor-open-project";
